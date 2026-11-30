@@ -19,6 +19,12 @@ public class InventoryCreativeListener implements Listener {
 
     @EventHandler
     public void inventoryCreativeEvent(InventoryCreativeEvent event) {
+        if (event.getCurrentItem() != null
+                && PlayerPageInventory.itemCustomData.equals(InventoryPagesPlus.nms.getCustomData(event.getCurrentItem())))
+            DebugManager.debug("PAGECLICK", "creative-list event class=" + event.getClass().getSimpleName()
+                    + " click=" + event.getClick() + " action=" + event.getAction()
+                    + " slot=" + event.getSlot() + " raw=" + event.getRawSlot()
+                    + " cancelled=" + event.isCancelled());
         ItemStack itemStack = event.getCursor();
         if (itemStack == null)
             return;

@@ -22,6 +22,13 @@ public class InventoryClickListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryClick(InventoryClickEvent event) {
+        if (event instanceof InventoryCreativeEvent && event.getCurrentItem() != null
+                && PlayerPageInventory.itemCustomData.equals(InventoryPagesPlus.nms.getCustomData(event.getCurrentItem())))
+            DebugManager.debug("PAGECLICK", "creative event class=" + event.getClass().getSimpleName()
+                    + " click=" + event.getClick() + " action=" + event.getAction()
+                    + " slot=" + event.getSlot() + " raw=" + event.getRawSlot()
+                    + " clicked=" + (event.getClickedInventory() == null ? "null" : event.getClickedInventory().getType())
+                    + " cancelled=" + event.isCancelled());
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
         if (holder instanceof CustomInventoryBase custom && custom.isReadOnly()) {
             event.setCancelled(true);

@@ -14,7 +14,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
-import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.AsyncPlayerChatEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -31,17 +30,8 @@ public class PageJumpManager implements CommandExecutor, Listener {
     private static final int MAX_REACHABLE_PAGE = 9999;
     private static final long EXPIRY_MILLIS = 60_000L;
 
-    private static final class Pending {
-        final int max;
-        final IntConsumer jump;
-        final long expiresAt = System.currentTimeMillis() + EXPIRY_MILLIS;
-
-        Pending(int max, IntConsumer jump) {
-            this.max = max;
-            this.jump = jump;
-        }
-    }
-
+    private static final long DOUBLE_CLICK_MILLIS = 400L;
+    private static final Map<UUID, long[]> creativeClicks = new ConcurrentHashMap<>();
     private static final Map<UUID, Pending> pending = new ConcurrentHashMap<>();
 
     public PageJumpManager() {
@@ -54,11 +44,7 @@ public class PageJumpManager implements CommandExecutor, Listener {
     }
 
     public static boolean isShiftClick(InventoryClickEvent event) {
-        if (event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT)
-            return true;
-        // Creative-mode clicks on the player's own inventory report ClickType.CREATIVE; shift is the
-        // collect-to-cursor action there, while plain clicks are the PICKUP_* actions.
-        return event.getClick() == ClickType.CREATIVE && event.getAction() == InventoryAction.COLLECT_TO_CURSOR;
+        return event.getClick() == ClickType.SHIFT_LEFT || event.getClick() == ClickType.SHIFT_RIGHT;
     }
 
     public static boolean isDisabled() {
@@ -86,6 +72,28 @@ public class PageJumpManager implements CommandExecutor, Listener {
         }
         MessageUtil.sendMessage(player, Messages.COMMAND_PAGE_JUMP_PROMPT.replace("%max%", String.valueOf(max + 1)));
         return true;
+    }
+
+    public static boolean creativeDoubleClick(Player player, int slot, int maxPage, IntConsumer jump) {
+        long now = System.currentTimeMillis();
+        long[] last = creativeClicks.get(player.getUniqueId());
+        boolean doubleClick = last != null && last[0] == slot && now - last[1] <= DOUBLE_CLICK_MILLIS;
+        if (doubleClick)
+            creativeClicks.remove(player.getUniqueId());
+        else
+            creativeClicks.put(player.getUniqueId(), new long[]{slot, now});
+        return doubleClick && begin(player, maxPage, jump);
+    }
+
+    private static Pending active(UUID playerId) {
+        Pending entry = pending.get(playerId);
+        if (entry == null)
+            return null;
+        if (entry.expiresAt < System.currentTimeMillis()) {
+            pending.remove(playerId);
+            return null;
+        }
+        return entry;
     }
 
     @Override
@@ -133,6 +141,7 @@ public class PageJumpManager implements CommandExecutor, Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         pending.remove(event.getPlayer().getUniqueId());
+        creativeClicks.remove(event.getPlayer().getUniqueId());
     }
 
     // Validates the typed 1-based page and runs the GUI callback with the 0-based index.
@@ -154,14 +163,14 @@ public class PageJumpManager implements CommandExecutor, Listener {
         return true;
     }
 
-    private static Pending active(UUID playerId) {
-        Pending entry = pending.get(playerId);
-        if (entry == null)
-            return null;
-        if (entry.expiresAt < System.currentTimeMillis()) {
-            pending.remove(playerId);
-            return null;
+    private static final class Pending {
+        final int max;
+        final IntConsumer jump;
+        final long expiresAt = System.currentTimeMillis() + EXPIRY_MILLIS;
+
+        Pending(int max, IntConsumer jump) {
+            this.max = max;
+            this.jump = jump;
         }
-        return entry;
     }
 }

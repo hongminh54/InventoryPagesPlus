@@ -14,12 +14,14 @@ import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryCreativeEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.UUID;
+import java.util.function.IntConsumer;
 
 public class PlayerPageInventory {
     public static ItemStack nextItem, prevItem, noPageItem;
@@ -68,13 +70,14 @@ public class PlayerPageInventory {
 
             if (customInvSlot == database.getPrevItemPos() || customInvSlot == database.getNextItemPos()) {
                 event.setCancelled(true);
-                boolean shift = PageJumpManager.isShiftClick(event);
-                // Shift+click jumps to a typed page; plain click steps one page like before.
-                if (shift && PageJumpManager.begin(player, database.getEffectiveMaxPage(),
-                        page -> {
-                            database.saveCurrentPage();
-                            database.showPage(page);
-                        }))
+                IntConsumer jump = page -> {
+                    database.saveCurrentPage();
+                    database.showPage(page);
+                };
+                boolean prompted = event instanceof InventoryCreativeEvent
+                        ? PageJumpManager.creativeDoubleClick(player, customInvSlot, database.getEffectiveMaxPage(), jump)
+                        : PageJumpManager.isShiftClick(event) && PageJumpManager.begin(player, database.getEffectiveMaxPage(), jump);
+                if (prompted)
                     return;
                 if (customInvSlot == database.getPrevItemPos())
                     database.prevPage();
