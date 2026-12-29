@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.manager;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.language.Messages;
@@ -130,7 +131,7 @@ public class PageJumpManager implements CommandExecutor, Listener {
         event.setCancelled(true);
         Player player = event.getPlayer();
         String number = text;
-        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.next(player, () -> {
             if (active(player.getUniqueId()) == null)
                 return;
             if (accept(player, current, number))

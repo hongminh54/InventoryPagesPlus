@@ -73,18 +73,14 @@ public class DatabaseManager implements InventoryPagesPlusDataManager {
     @Override
     public void loadPlayerInventory(String playerName) {
         long time = System.currentTimeMillis();
-        String playerUUID;
-        if (tempPlayerUUID.containsKey(playerName))
-            playerUUID = tempPlayerUUID.get(playerName);
-        else
-            playerUUID = PlayerInventoryDataStorage.getPlayerUUIDFromData(playerName, true);
+        String playerUUID = PlayerInventoryDataStorage.getPlayerUUIDFromData(playerName, true);
 
         if (playerUUID == null) {
             DebugManager.debug("LOADING DATABASE PLAYER (" + playerName + ")", "Canceled because cannot get the UUID.");
             return;
         }
 
-        tempPlayerUUID.put(playerName, playerUUID);
+        synchronized (tempPlayerUUID) { tempPlayerUUID.put(playerName, playerUUID); }
         PlayerInventoryDatabase data = PlayerInventoryDataStorage.getPlayerInventoryData(playerName);
         playerInventoryDatabase.put(playerUUID, data);
         Player player = Bukkit.getPlayer(playerName);
@@ -127,7 +123,7 @@ public class DatabaseManager implements InventoryPagesPlusDataManager {
     }
 
     @Override
-    public void clearAndRemoveCrashedPlayer(String playerName) {
+    public synchronized void clearAndRemoveCrashedPlayer(String playerName) {
         long time = System.currentTimeMillis();
         if (crashedPlayersExist()) {
             String playerUUID = PlayerInventoryDataStorage.getPlayerUUIDFromData(playerName, true);
@@ -201,7 +197,7 @@ public class DatabaseManager implements InventoryPagesPlusDataManager {
         }
     }
 
-    public void saveCrashedFile() {
+    public synchronized void saveCrashedFile() {
         try {
             crashedData.save(crashedFile);
             DebugManager.debug("SAVING CRASHED FILE", "Completed with no issues.");
@@ -211,18 +207,18 @@ public class DatabaseManager implements InventoryPagesPlusDataManager {
         }
     }
 
-    public Boolean crashedPlayersExist() {
+    public synchronized Boolean crashedPlayersExist() {
         if (crashedData.contains("crashed")) {
             return !crashedData.getConfigurationSection("crashed").getKeys(false).isEmpty();
         }
         return false;
     }
 
-    public Boolean hasCrashed(String UUID) {
+    public synchronized Boolean hasCrashed(String UUID) {
         return crashedData.contains("crashed." + UUID);
     }
 
-    public void addCrashedPlayer(String UUID) {
+    public synchronized void addCrashedPlayer(String UUID) {
         crashedData.set("crashed." + UUID, true);
         saveCrashedFile();
         DebugManager.debug("ADDING CRASHED FILE PLAYER (" + UUID + ")", "Completed with no issues.");

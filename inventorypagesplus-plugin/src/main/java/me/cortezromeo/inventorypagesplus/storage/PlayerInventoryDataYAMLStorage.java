@@ -51,14 +51,19 @@ public class PlayerInventoryDataYAMLStorage implements PlayerInventoryStorage {
     }
 
     public PlayerInventoryDatabase fromFile(File file, String playerName, String playerUUID, Player player) {
-        YamlConfiguration storage = YamlConfiguration.loadConfiguration(file);
+        YamlConfiguration storage = new YamlConfiguration();
+        try {
+            storage.load(file);
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException failure) {
+            throw new IllegalStateException("Cannot load inventory file " + file, failure);
+        }
 
         HashMap<Integer, ArrayList<ItemStack>> pageItemHashMap = new HashMap<>();
         int maxPageDefault = Settings.INVENTORY_SETTINGS_MAX_PAGE_DEFAULT;
         if (maxPageDefault < 0)
             maxPageDefault = 0;
 
-        PlayerInventoryDatabase data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
+        PlayerInventory data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
 
         if (storage.getString("name") == null) {
             return data;
@@ -69,7 +74,7 @@ public class PlayerInventoryDataYAMLStorage implements PlayerInventoryStorage {
             data.setProtectionBanUntil(storage.getLong("protection.ban-until"));
 
             int maxPage = storage.getInt("maxPage");
-            data.setMaxPage(maxPage);
+            data.loadMaxPage(maxPage);
             data.setPlayerName(playerName);
             data.setPlayerUUID(playerUUID);
             // load survival items
@@ -128,8 +133,8 @@ public class PlayerInventoryDataYAMLStorage implements PlayerInventoryStorage {
                 return UUID.nameUUIDFromBytes(offlinePlayerString.getBytes(StandardCharsets.UTF_8)).toString();
             }
         }
-        if (InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().containsKey(playerName))
-            return InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().get(playerName);
+        String cachedUUID = InventoryPagesPlus.getDatabaseManager().getCachedPlayerUUID(playerName);
+        if (cachedUUID != null) return cachedUUID;
 
         String path = InventoryPagesPlus.plugin.getDataFolder() + "/database/" + playerName.length() + "/";
         File playerDatabaseFolder = new File(path);
@@ -187,10 +192,14 @@ public class PlayerInventoryDataYAMLStorage implements PlayerInventoryStorage {
     }
 
     public boolean saveDataChecked(PlayerInventoryDatabase data) {
+        File playerFile = new File(InventoryPagesPlus.plugin.getDataFolder(),
+                "database/" + data.getPlayerName().length() + "/" + data.getPlayerUUID() + ".yml");
+        return writeFile(data, playerFile);
+    }
+
+    boolean writeFile(PlayerInventoryDatabase data, File playerFile) {
         Path temporaryFile = null;
         try {
-            File playerFile = new File(InventoryPagesPlus.plugin.getDataFolder(),
-                    "database/" + data.getPlayerName().length() + "/" + data.getPlayerUUID() + ".yml");
             YamlConfiguration playerDataCfg = new YamlConfiguration();
             if (playerFile.exists())
                 playerDataCfg.load(playerFile);

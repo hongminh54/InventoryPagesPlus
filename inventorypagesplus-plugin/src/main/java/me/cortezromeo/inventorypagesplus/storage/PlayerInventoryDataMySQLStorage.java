@@ -54,7 +54,8 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
                 statement.executeUpdate(sql);
                 DebugManager.debug("LOADING DATABASE (MySQL)", "Created and connected to table " + table + ".");
             } catch (Exception e) {
-                e.printStackTrace();
+                disable();
+                throw new SQLException("Cannot initialize MySQL schema", e);
             }
         }
     }
@@ -102,24 +103,19 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
     }
 
     // MySQL 8 has no ADD COLUMN IF NOT EXISTS, so probe the metadata before altering an existing table.
-    private void migrateProtectionColumns() {
-        try {
-            DatabaseMetaData metaData = connection.getMetaData();
-            ResultSet columns = metaData.getColumns(null, null, table, "PROTECTIONPIN");
-            boolean present = columns.next();
-            columns.close();
-            if (present)
-                return;
-
-            Statement statement = connection.createStatement();
-            statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN PROTECTIONPIN VARCHAR(255)");
-            statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN PROTECTIONATTEMPTS INT DEFAULT 0");
-            statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN PROTECTIONBANUNTIL BIGINT DEFAULT 0");
-            statement.close();
-            DebugManager.debug("LOADING DATABASE (MySQL)", "Migrated protection columns for table " + table + ".");
-        } catch (Exception e) {
-            MessageUtil.log("&cFailed to migrate protection columns for MySQL table " + table + ". Protection data may not persist.");
-            e.printStackTrace();
+    private void migrateProtectionColumns() throws SQLException {
+        String[][] columns = {{"PROTECTIONPIN", "VARCHAR(255)"}, {"PROTECTIONATTEMPTS", "INT DEFAULT 0"},
+                {"PROTECTIONBANUNTIL", "BIGINT DEFAULT 0"}};
+        try (Statement statement = connection.createStatement()) {
+            for (String[] column : columns) {
+                try (ResultSet existing = connection.getMetaData().getColumns(connection.getCatalog(), null, table, column[0])) {
+                    if (existing.next()) continue;
+                }
+                statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN " + column[0] + " " + column[1]);
+            }
+        } catch (SQLException failure) {
+            disable();
+            throw failure;
         }
     }
 
@@ -132,10 +128,7 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
         int maxPageDefault = Settings.INVENTORY_SETTINGS_MAX_PAGE_DEFAULT;
         if (maxPageDefault < 0)
             maxPageDefault = 0;
-        PlayerInventoryDatabase data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
-
-        if (!hasDataUUID(playerUUID))
-            return data;
+        PlayerInventory data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
 
         String query = "select * from " + table + " where UUID=?";
         try (PreparedStatement ps = connection.prepareStatement(query)) {
@@ -143,7 +136,6 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
             ResultSet resultSet = ps.executeQuery();
 
             while (resultSet.next()) {
-                // Load protection first so setMaxPage's save/show side effects honor the locked state.
                 data.setProtectionPinHash(resultSet.getString("PROTECTIONPIN"));
                 data.setProtectionAttempts(resultSet.getInt("PROTECTIONATTEMPTS"));
                 data.setProtectionBanUntil(resultSet.getLong("PROTECTIONBANUNTIL"));
@@ -152,7 +144,7 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
                 int currentPage = resultSet.getInt("PAGE");
                 String creativeItemsString = resultSet.getString("CREATIVEITEMS");
 
-                data.setMaxPage(maxPage);
+                data.loadMaxPage(maxPage);
                 if (Settings.INVENTORY_SETTINGS_USE_SAVED_CURRENT_PAGE)
                     data.setCurrentPage(currentPage);
 
@@ -198,7 +190,7 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
             data.setPlayerUUID(playerUUID);
 
         } catch (Exception exception) {
-            InventoryPagesPlus.plugin.getLogger().log(Level.WARNING, "Unable to load MySQL inventory.", exception);
+            throw new IllegalStateException("Unable to load MySQL inventory " + playerUUID, exception);
         }
         return data;
     }
@@ -245,8 +237,8 @@ public class PlayerInventoryDataMySQLStorage implements PlayerInventoryStorage {
                 return UUID.nameUUIDFromBytes(offlinePlayerString.getBytes(StandardCharsets.UTF_8)).toString();
             }
         }
-        if (InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().containsKey(playerName))
-            return InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().get(playerName);
+        String cachedUUID = InventoryPagesPlus.getDatabaseManager().getCachedPlayerUUID(playerName);
+        if (cachedUUID != null) return cachedUUID;
 
         String UUID = null;
         String query = "select * from " + table + " where PLAYERNAME=?";

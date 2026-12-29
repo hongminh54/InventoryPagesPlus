@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.listener;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.inventory.CustomInventoryBase;
 import me.cortezromeo.inventorypagesplus.language.Messages;
@@ -28,7 +29,7 @@ public class AutoFixListener implements Listener {
             return;
         Player player = event.getPlayer();
         // Wait a few ticks so the page database is fully loaded before scanning.
-        Bukkit.getScheduler().runTaskLater(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.later(player, () -> {
             if (player.isOnline())
                 AutoFixManager.tryFix(player);
         }, 2L);

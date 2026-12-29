@@ -6,6 +6,8 @@ import me.cortezromeo.inventorypagesplus.inventory.CustomInventoryBase;
 import me.cortezromeo.inventorypagesplus.inventory.PlayerPageInventory;
 import me.cortezromeo.inventorypagesplus.manager.PageLimitManager;
 import me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDatabase;
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
+import me.cortezromeo.inventorypagesplus.storage.PlayerInventory;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -24,10 +26,58 @@ public abstract class InventorySee extends CustomInventoryBase {
 
     protected String targetName;
     protected String targetUUID;
-    protected int page;
+    protected volatile int page;
 
     public InventorySee(Player owner) {
         super(owner);
+    }
+
+    protected boolean online;
+    protected ItemStack[] hotbar = new ItemStack[9], equipment = new ItemStack[6], ender = new ItemStack[27];
+    private PlayerInventoryDatabase displayed;
+    private int refresh;
+
+    protected abstract void addTargetItems();
+
+    @Override
+    public void open() {
+        int request = ++refresh;
+        Inventory previous = owner.getOpenInventory().getTopInventory();
+        Player target = Bukkit.getPlayer(UUID.fromString(targetUUID));
+        ServerTasks.dispatch(target, () -> {
+            var current = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(UUID.fromString(targetUUID));
+            if (!(current instanceof PlayerInventory data)) return;
+            if (target != null && data.getPlayer() != target) return;
+            if (target != null) data.saveCurrentPage();
+            var snapshot = data.detachedCopy();
+            ItemStack[] bar = new ItemStack[9], worn = new ItemStack[6], chest = new ItemStack[27];
+            if (target != null) {
+                var contents = target.getInventory();
+                for (int slot = 0; slot < bar.length; slot++) bar[slot] = copy(contents.getItem(slot));
+                worn = new ItemStack[]{copy(contents.getHelmet()), copy(contents.getChestplate()), copy(contents.getLeggings()),
+                        copy(contents.getBoots()), copy(contents.getItemInMainHand()), copy(contents.getItemInOffHand())};
+                for (int slot = 0; slot < chest.length; slot++) chest[slot] = copy(target.getEnderChest().getItem(slot));
+            }
+            ItemStack[] armor = worn;
+            ServerTasks.dispatch(owner, () -> {
+                if (refresh != request || !owner.isOnline() || owner.getOpenInventory().getTopInventory() != previous) return;
+                displayed = snapshot;
+                online = target != null;
+                hotbar = bar;
+                equipment = armor;
+                ender = chest;
+                if (inventory == null) super.open();
+                else setMenuItems();
+                addTargetItems();
+                ServerTasks.later(owner, () -> {
+                    if (refresh == request && owner.getOpenInventory().getTopInventory() == inventory) open();
+                }, 20L);
+            }, () -> {});
+        }, () -> {});
+    }
+
+    private static ItemStack copy(ItemStack item) {
+        return item == null ? null : item.clone();
     }
 
     /**
@@ -38,7 +88,9 @@ public abstract class InventorySee extends CustomInventoryBase {
      */
     protected boolean handleIntervention(InventoryClickEvent event, Player viewer) {
         Player target = Bukkit.getPlayer(UUID.fromString(targetUUID));
-        boolean editable = target != null && !getTargetInventoryDatabase().isProtectionLocked();
+        if (target != null && !ServerTasks.owns(target))
+            return handleRemoteIntervention(event, viewer, target);
+        boolean editable = target != null && !liveData().isProtectionLocked();
 
         if (event.getClickedInventory() == viewer.getInventory()) {
             // A vanilla shift-click would drop the stack into the mirror, which the next
@@ -92,6 +144,57 @@ public abstract class InventorySee extends CustomInventoryBase {
         return true;
     }
 
+    protected boolean showsEditableSlot(int slot) { return false; }
+
+    private boolean handleRemoteIntervention(InventoryClickEvent event, Player viewer, Player target) {
+        boolean push = event.getClickedInventory() == viewer.getInventory() && event.isShiftClick();
+        int slot = event.getSlot();
+        if (!push && (event.getClickedInventory() != inventory || !showsEditableSlot(slot))) return false;
+        event.setCancelled(true);
+        boolean take = !push && (event.isShiftClick() || event.getAction() == InventoryAction.PICKUP_ALL
+                || event.getAction() == InventoryAction.PICKUP_HALF || event.getAction() == InventoryAction.PICKUP_ONE);
+        boolean place = !push && (event.getAction() == InventoryAction.SWAP_WITH_CURSOR
+                || event.getAction() == InventoryAction.PLACE_ALL || event.getAction() == InventoryAction.PLACE_ONE
+                || event.getAction() == InventoryAction.PLACE_SOME);
+        if (!push && !take && !place) return true;
+        ItemStack expected = push ? null : copy(inventory.getItem(slot));
+        ItemStack offered = push ? copy(event.getCurrentItem()) : place ? copy(event.getCursor()) : null;
+        if ((!take && (offered == null || offered.getType().isAir())) || (take && expected == null)
+                || !canIntervene(viewer, expected != null, offered != null)) return true;
+        if (offered != null && PlayerPageInventory.itemCustomData.equals(InventoryPagesPlus.nms.getCustomData(offered))) return true;
+        UUID viewerId = viewer.getUniqueId();
+        InvseeDelivery.deliver(viewer);
+        if (!InvseeDelivery.begin(viewerId, offered)) return true;
+        if (push) event.setCurrentItem(null);
+        else if (place) event.setCursor(null);
+        int requestedPage = page, observedCurrentPage = displayed.getCurrentPage();
+        Runnable complete = () -> {
+            InvseeDelivery.release(viewerId);
+            ServerTasks.dispatch(viewer, () -> InvseeDelivery.deliver(viewer), () -> {});
+        };
+        ServerTasks.dispatch(target, () -> {
+            try {
+                PlayerInventoryDatabase live = liveData();
+                if (!target.isOnline() || live == null || live.getPlayer() != target || live.isProtectionLocked()
+                        || requestedPage != page || observedCurrentPage != live.getCurrentPage()) return;
+                if (push) {
+                    Inventory storage = interventionStorage(target);
+                    if (storage == null) return;
+                    ItemStack[] before = java.util.Arrays.stream(storage.getStorageContents())
+                            .map(InventorySee::copy).toArray(ItemStack[]::new);
+                    ItemStack remainder = mergeLeftover(storage.addItem(copy(offered)).values());
+                    if (!InvseeDelivery.replace(viewerId, remainder)) storage.setStorageContents(before);
+                } else if (isEditableSlot(target, slot) && java.util.Objects.equals(expected, getTargetSlotItem(target, slot))) {
+                    if (InvseeDelivery.replace(viewerId, expected))
+                        setTargetSlotItem(target, slot, copy(offered));
+                }
+            } finally {
+                complete.run();
+            }
+        }, complete);
+        return true;
+    }
+
     protected Inventory interventionStorage(Player target) {
         return null;
     }
@@ -126,7 +229,9 @@ public abstract class InventorySee extends CustomInventoryBase {
     protected void setTargetSlotItem(Player target, int viewSlot, ItemStack item) {
     }
 
-    public PlayerInventoryDatabase getTargetInventoryDatabase() {
+    public PlayerInventoryDatabase getTargetInventoryDatabase() { return displayed; }
+
+    protected PlayerInventoryDatabase liveData() {
         return InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(UUID.fromString(targetUUID));
     }
 
@@ -199,15 +304,8 @@ public abstract class InventorySee extends CustomInventoryBase {
     }
 
     private int getUsedSlotEnderChest() {
-        Player target = Bukkit.getPlayer(getTargetName());
-        int usedSlot = 0;
-        if (target != null) {
-            for (ItemStack itemStack : target.getEnderChest().getContents()) {
-                if (itemStack != null)
-                    usedSlot++;
-            }
-        }
-        return usedSlot;
+        int used = 0;
+        for (ItemStack item : ender) if (item != null) used++;
+        return used;
     }
-
 }

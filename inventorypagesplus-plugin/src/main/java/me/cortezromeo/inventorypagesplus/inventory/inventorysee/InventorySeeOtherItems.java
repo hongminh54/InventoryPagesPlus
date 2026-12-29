@@ -12,8 +12,6 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.UUID;
 
@@ -21,7 +19,7 @@ public class InventorySeeOtherItems extends InventorySee {
 
     public static ItemStack borderItem, closeItem, offlinePlayerItem, invseeMainItem, creativeInventoryItem, enderChestItem;
     public static int closeItemSlot, helmetItemSlot, chestItemSlot, legsItemSlot, bootsItemSlot, mainHandItemSlot, secondHandItemSlot, invseeMainItemSlot, creativeInventoryItemSlot, enderChestItemSlot;
-    private BukkitTask bukkitRunnable;
+
 
     public InventorySeeOtherItems(Player owner, String targetName, String targetUUID, int page) {
         super(owner);
@@ -90,31 +88,6 @@ public class InventorySeeOtherItems extends InventorySee {
     }
 
     @Override
-    public void open() {
-        if (super.inventory == null || !getInventory().getViewers().contains(getOwner())) {
-            super.open();
-            addTargetItems();
-        } else {
-            addTargetItems();
-            //setMenuItems();
-            getOwner().updateInventory();
-        }
-
-        if (bukkitRunnable == null) {
-            bukkitRunnable = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    if (getInventory().getViewers().isEmpty() || !getOwner().getOpenInventory().getTopInventory().equals(getInventory())) {
-                        cancel();
-                        return;
-                    }
-                    open();
-                }
-            }.runTaskTimerAsynchronously(InventoryPagesPlus.nms.getPlugin(), 20, 20);
-        }
-    }
-
-    @Override
     public String getMenuTitle() {
         return InventoryPagesPlus.nms.addColor(InvseeOtherItemsInventoryFile.get().getString("title")
                 .replace("%player%", getTargetInventoryDatabase().getPlayerName()));
@@ -139,6 +112,11 @@ public class InventorySeeOtherItems extends InventorySee {
         // cancel click event
         event.setCancelled(true);
         super.handleMenu(event);
+    }
+
+    @Override
+    protected boolean showsEditableSlot(int slot) {
+        return slot == helmetItemSlot || slot == chestItemSlot || slot == legsItemSlot || slot == bootsItemSlot || slot == mainHandItemSlot || slot == secondHandItemSlot;
     }
 
     @Override
@@ -189,22 +167,21 @@ public class InventorySeeOtherItems extends InventorySee {
         inventory.setItem(closeItemSlot, closeItem);
         inventory.setItem(invseeMainItemSlot, addPlaceholders(invseeMainItem));
         inventory.setItem(creativeInventoryItemSlot, addPlaceholders(creativeInventoryItem));
-        if (Bukkit.getPlayer(UUID.fromString(getTargetUUID())) != null) {
+        if (online) {
             inventory.setItem(enderChestItemSlot, addPlaceholders(enderChestItem));
         } else
             inventory.setItem(enderChestItemSlot, addPlaceholders(offlinePlayerItem));
     }
 
-    private void addTargetItems() {
-        Player target = Bukkit.getPlayer(getTargetInventoryDatabase().getPlayerName());
-        if (target != null) {
-            PlayerInventory targetInventory = target.getInventory();
-            inventory.setItem(helmetItemSlot, targetInventory.getHelmet());
-            inventory.setItem(chestItemSlot, targetInventory.getChestplate());
-            inventory.setItem(legsItemSlot, targetInventory.getLeggings());
-            inventory.setItem(bootsItemSlot, targetInventory.getBoots());
-            inventory.setItem(mainHandItemSlot, targetInventory.getItemInMainHand());
-            inventory.setItem(secondHandItemSlot, targetInventory.getItemInOffHand());
+    @Override
+    protected void addTargetItems() {
+        if (online) {
+            inventory.setItem(helmetItemSlot, equipment[0]);
+            inventory.setItem(chestItemSlot, equipment[1]);
+            inventory.setItem(legsItemSlot, equipment[2]);
+            inventory.setItem(bootsItemSlot, equipment[3]);
+            inventory.setItem(mainHandItemSlot, equipment[4]);
+            inventory.setItem(secondHandItemSlot, equipment[5]);
         } else {
             inventory.setItem(helmetItemSlot, offlinePlayerItem);
             inventory.setItem(chestItemSlot, offlinePlayerItem);

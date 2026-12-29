@@ -10,8 +10,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 import java.util.ArrayList;
 import java.util.UUID;
@@ -20,7 +18,7 @@ public class InventorySeeCreative extends InventorySee {
 
     public static ItemStack borderItem, closeItem, otherItemsInventoryItem, infoItem;
     public static int closeItemSlot, otherItemsInventoryItemSlot, infoItemSlot;
-    private BukkitTask bukkitRunnable;
+
 
     public InventorySeeCreative(Player owner, String targetName, String targetUUID, int page) {
         super(owner);
@@ -67,31 +65,6 @@ public class InventorySeeCreative extends InventorySee {
     }
 
     @Override
-    public void open() {
-        if (super.inventory == null || !getInventory().getViewers().contains(getOwner())) {
-            super.open();
-            addTargetItems();
-        } else {
-            addTargetItems();
-            //setMenuItems();
-            getOwner().updateInventory();
-        }
-
-        if (bukkitRunnable == null) {
-            bukkitRunnable = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    if (getInventory().getViewers().isEmpty() || !getOwner().getOpenInventory().getTopInventory().equals(getInventory())) {
-                        cancel();
-                        return;
-                    }
-                    open();
-                }
-            }.runTaskTimerAsynchronously(InventoryPagesPlus.nms.getPlugin(), 20, 20);
-        }
-    }
-
-    @Override
     public String getMenuTitle() {
         return InventoryPagesPlus.nms.addColor(InvseeCreativeInventoryFile.get().getString("title")
                 .replace("%player%", getTargetInventoryDatabase().getPlayerName()));
@@ -127,19 +100,13 @@ public class InventorySeeCreative extends InventorySee {
         inventory.setItem(closeItemSlot, addPlaceholders(closeItem));
     }
 
-    private void addTargetItems() {
-        InventoryPagesPlus.getDatabaseManager().saveCurrentPage(UUID.fromString(getTargetInventoryDatabase().getPlayerUUID()));
+    @Override
+    protected void addTargetItems() {
+
         ArrayList<ItemStack> creativeItems = getTargetInventoryDatabase().getCreativeItems();
         for (int itemSlot = 0; itemSlot < creativeItems.size(); itemSlot++) {
             ItemStack itemStack = creativeItems.get(itemSlot);
             inventory.setItem(itemSlot, itemStack);
         }
-/*        Player target = Bukkit.getPlayer(getTargetName());
-        if (target != null) {
-            for (int itemSlot = 0; itemSlot < target.getEnderChest().getSize(); itemSlot++) {
-                ItemStack itemStack = target.getEnderChest().getItem(itemSlot);
-                inventory.setItem(itemSlot, itemStack);
-            }
-        }*/
     }
 }

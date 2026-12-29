@@ -9,25 +9,23 @@ public class AutoSaveManager {
     private static AutoSaveTask autoSaveTask;
 
     public static void startAutoSave(int time) {
-        if (Settings.AUTO_SAVE_ENABLED && autoSaveEnabled && autoSaveTask != null)
+        if (!Settings.AUTO_SAVE_ENABLED || autoSaveTask != null)
             return;
 
-        autoSaveTask = new AutoSaveTask(time);
+        autoSaveTask = new AutoSaveTask(Math.max(1, time));
         autoSaveEnabled = true;
     }
 
     public static void stopAutoSave() {
-        if (!autoSaveEnabled && autoSaveTask == null)
+        if (autoSaveTask == null)
             return;
 
         autoSaveTask.cancel();
+        autoSaveTask = null;
         autoSaveEnabled = false;
     }
 
     public static void reloadTimeAutoSave() {
-        if (!isAutoSaveEnabled())
-            return;
-
         stopAutoSave();
         startAutoSave(Settings.AUTO_SAVE_SECONDS);
     }

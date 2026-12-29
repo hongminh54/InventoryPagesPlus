@@ -5,6 +5,7 @@ import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.history.SnapshotReason;
 import me.cortezromeo.inventorypagesplus.manager.DebugManager;
 import me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDatabase;
+import me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDataStorage;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -26,17 +27,19 @@ public class PlayerQuitListener implements Listener {
             PlayerInventoryDatabase data = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(player.getUniqueId());
             boolean wasLocked = data.isProtectionLocked();
 
-            InventoryPagesPlus.getDatabaseManager().savePlayerInventory(player.getName());
+            boolean persisted = PlayerInventoryDataStorage.persistBeforeClear(data);
             if (Settings.HISTORY_ENABLED && Settings.HISTORY_SNAPSHOT_ON_QUIT
                     && InventoryPagesPlus.getHistoryManager() != null)
                 InventoryPagesPlus.getHistoryManager().capture(data, SnapshotReason.QUIT, false, player);
 
             // While locked, slots 9..35 hold the player's real items; clearing them would delete real items.
-            if (!wasLocked)
+            if (persisted && !wasLocked)
                 data.clearDisplayedPage();
 
             // An unlock must never survive a relog, even if this object stays cached in the map.
             data.setProtectionUnlocked(false);
+            if (persisted)
+                InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase().remove(playerUUID, data);
         }
     }
 }

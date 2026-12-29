@@ -2,6 +2,7 @@ name: InventoryPagesPlus
 version: '${project.version}'
 main: me.cortezromeo.inventorypagesplus.InventoryPagesPlus
 api-version: '1.16'
+folia-supported: true
 softdepend:
   - PlaceholderAPI
 authors:

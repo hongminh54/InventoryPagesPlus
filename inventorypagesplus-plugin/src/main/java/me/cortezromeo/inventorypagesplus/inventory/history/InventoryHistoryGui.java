@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.inventory.history;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.file.inventory.HistoryInventoryFile;
@@ -254,7 +255,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
         UUID viewerId = owner.getUniqueId();
         UUID expectedSession = session;
         int expectedRender = renderNumber;
-        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.next(owner, () -> {
             InventoryHistoryGui gui = activeGui(viewerId, expectedSession);
             if (gui == null)
                 return;
@@ -275,7 +276,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
         UUID viewerId = owner.getUniqueId();
         UUID expectedSession = session;
         int expectedRender = renderNumber;
-        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.next(owner, () -> {
             InventoryHistoryGui gui = activeGui(viewerId, expectedSession);
             if (gui == null)
                 return;
@@ -351,7 +352,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
         LocalDate date = HistoryDates.date(summary.createdAt());
         long from = otherDay ? (older ? HistoryDates.cutoff() : HistoryDates.start(date.plusDays(1))) : HistoryDates.start(date);
         long to = otherDay ? (older ? HistoryDates.start(date) : Long.MAX_VALUE) : HistoryDates.start(date.plusDays(1));
-        InventoryPagesPlus.getHistoryManager().loadAdjacent(summary, from, to, older, result -> {
+        InventoryPagesPlus.getHistoryManager().loadAdjacent(summary, from, to, older, ServerTasks.callback(owner, result -> {
             InventoryHistoryGui gui = activeGui(viewerId, expectedSession);
             if (gui == null || gui.requestNumber != request)
                 return;
@@ -369,7 +370,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
             gui.loading = true;
             gui.refresh();
             gui.requestSnapshot(gui.page);
-        });
+        }));
     }
 
     private void requestSnapshot(int desiredPage) {
@@ -377,7 +378,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
         UUID expectedSession = session;
         int request = ++requestNumber;
         InventoryPagesPlus.getHistoryManager().loadSnapshot(summary,
-                result -> completeSnapshot(viewerId, expectedSession, request, desiredPage, result));
+                ServerTasks.callback(owner, result -> completeSnapshot(viewerId, expectedSession, request, desiredPage, result)));
     }
 
     private void refresh() {
@@ -448,7 +449,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
         refresh();
         UUID viewerId = owner.getUniqueId();
         UUID expectedSession = session;
-        InventoryPagesPlus.getHistoryManager().restore(target, snapshot, success -> {
+        InventoryPagesPlus.getHistoryManager().restore(target, snapshot, ServerTasks.callback(owner, success -> {
             InventoryHistoryGui gui = activeGui(viewerId, expectedSession);
             if (gui == null)
                 return;
@@ -462,7 +463,7 @@ public class InventoryHistoryGui extends CustomInventoryBase {
                         ? Messages.COMMAND_HISTORY_RESTORE_SUCCESS : Messages.COMMAND_HISTORY_RESTORE_FAILED)
                         .replace("%player%", gui.targetName));
             gui.refresh();
-        });
+        }));
     }
 
     private int[] itemAddress(int rawSlot) {

@@ -13,14 +13,12 @@ import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 
 public class InventorySeeEnderChest extends InventorySee {
 
     public static ItemStack borderItem, closeItem, otherItemsInventoryItem, infoItem;
     public static int closeItemSlot, otherItemsInventoryItemSlot, infoItemSlot;
-    private BukkitTask bukkitRunnable;
+
 
     public InventorySeeEnderChest(Player owner, String targetName, String targetUUID, int page) {
         super(owner);
@@ -67,31 +65,6 @@ public class InventorySeeEnderChest extends InventorySee {
     }
 
     @Override
-    public void open() {
-        if (super.inventory == null || !getInventory().getViewers().contains(getOwner())) {
-            super.open();
-            addTargetItems();
-        } else {
-            addTargetItems();
-            //setMenuItems();
-            getOwner().updateInventory();
-        }
-
-        if (bukkitRunnable == null) {
-            bukkitRunnable = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    if (getInventory().getViewers().isEmpty() || !getOwner().getOpenInventory().getTopInventory().equals(getInventory())) {
-                        cancel();
-                        return;
-                    }
-                    open();
-                }
-            }.runTaskTimerAsynchronously(InventoryPagesPlus.nms.getPlugin(), 20, 20);
-        }
-    }
-
-    @Override
     public String getMenuTitle() {
         return InventoryPagesPlus.nms.addColor(InvseeEnderChestInventoryFile.get().getString("title")
                 .replace("%player%", getTargetInventoryDatabase().getPlayerName()));
@@ -124,6 +97,11 @@ public class InventorySeeEnderChest extends InventorySee {
     }
 
     @Override
+    protected boolean showsEditableSlot(int slot) {
+        return slot >= 0 && slot < 27;
+    }
+
+    @Override
     protected boolean isEditableSlot(Player target, int viewSlot) {
         return viewSlot >= 0 && viewSlot < target.getEnderChest().getSize();
     }
@@ -147,13 +125,9 @@ public class InventorySeeEnderChest extends InventorySee {
         inventory.setItem(closeItemSlot, addPlaceholders(closeItem));
     }
 
-    private void addTargetItems() {
-        Player target = Bukkit.getPlayer(getTargetName());
-        if (target != null) {
-            for (int itemSlot = 0; itemSlot < target.getEnderChest().getSize(); itemSlot++) {
-                ItemStack itemStack = target.getEnderChest().getItem(itemSlot);
-                inventory.setItem(itemSlot, itemStack);
-            }
-        }
+    @Override
+    protected void addTargetItems() {
+        for (int slot = 0; slot < ender.length; slot++)
+            inventory.setItem(slot, ender[slot]);
     }
 }

@@ -112,3 +112,7 @@ buildNumber.properties
 # Common working directory
 run/
 inventorypagesplus-plugin/run-history-regression.sh
+graphify-out
+AGENTS.md
+TESTING.md
+.opencode

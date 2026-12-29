@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.command;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.file.inventory.AutoFixAddInventoryFile;
@@ -80,21 +81,19 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
                 // Rebuild the cached inventories so online players get the new page limits and switcher items.
                 // Saving first keeps every page, the reload then behaves exactly like a rejoin.
                 for (Player player : Bukkit.getOnlinePlayers()) {
+                    ServerTasks.dispatch(player, () -> {
                     InventoryPagesPlusDataManager databaseManager = InventoryPagesPlus.getDatabaseManager();
                     if (databaseManager.getPlayerInventoryDatabase().containsKey(player.getUniqueId().toString())) {
-                        databaseManager.savePlayerInventory(player.getName());
                         PlayerInventoryDatabase data = databaseManager.getPlayerInventoryDatabase(player.getUniqueId());
+                        if (!me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDataStorage.persistBeforeClear(data)) return;
                         // loadPlayerInventory re-absorbs slots 9..35 as crash leftovers. On reload those slots
                         // still hold the page just saved, so clear them first (like quit does) or it duplicates.
                         if (!data.isProtectionLocked())
                             data.clearDisplayedPage();
                         databaseManager.loadPlayerInventory(player.getName());
                     }
+                    }, () -> {});
                 }
-                if (AutoSaveManager.isAutoSaveEnabled() && !Settings.AUTO_SAVE_ENABLED)
-                    AutoSaveManager.stopAutoSave();
-                else
-                    AutoSaveManager.startAutoSave(Settings.AUTO_SAVE_SECONDS);
                 AutoSaveManager.reloadTimeAutoSave();
                 DebugManager.debug("RELOADING PLUGIN", "Reloaded plugin. &b&l(" + (System.currentTimeMillis() - time) + "ms)");
                 MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_RELOAD);
@@ -102,7 +101,7 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
             }
             if (args[0].equalsIgnoreCase("backup")) {
                 MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_BACKUP_START);
-                Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
+                ServerTasks.async(() -> {
                     BackupManager backupManager = new BackupManager();
                     backupManager.backupAll();
                     MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_BACKUP_COMPLETE
@@ -156,12 +155,14 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
                     MessageUtil.sendMessage(sender, Messages.INVALID_NAME.replace("%player%", args[2]));
                     return false;
                 }
+                ServerTasks.dispatch(target, () -> {
                 int count = AutoFixManager.forceFix(target);
                 MessageUtil.sendMessage(sender, Messages.COMMAND_AUTOFIX_FORCE_DONE
                         .replace("%player%", target.getName())
                         .replace("%amount%", String.valueOf(count)));
                 if (count > 0)
                     MessageUtil.sendMessage(target, Messages.COMMAND_AUTOFIX_COMPLETED.replace("%amount%", String.valueOf(count)));
+                }, () -> {});
                 return false;
             }
             if (args[1].equalsIgnoreCase("bypass")) {
@@ -205,7 +206,8 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
                 }
 
                 if (args[0].equalsIgnoreCase("setmaxpage")) {
-                    InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(target.getUniqueId()).setMaxPage(maxPage);
+                    ServerTasks.dispatch(target, () -> InventoryPagesPlus.getDatabaseManager()
+                            .getPlayerInventoryDatabase(target.getUniqueId()).setMaxPage(maxPage), () -> {});
                     MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_SET_MAX_PAGE
                             .replace("%player%", args[1])
                             .replace("%number%", args[2]));
@@ -213,7 +215,8 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
                 }
 
                 if (args[0].equalsIgnoreCase("addmaxpage")) {
-                    InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(target.getUniqueId()).addMaxPage(maxPage);
+                    ServerTasks.dispatch(target, () -> InventoryPagesPlus.getDatabaseManager()
+                            .getPlayerInventoryDatabase(target.getUniqueId()).addMaxPage(maxPage), () -> {});
                     MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_ADD_MAX_PAGE
                             .replace("%player%", args[1])
                             .replace("%number%", args[2]));
@@ -221,7 +224,8 @@ public class InventoryPagesCommand implements CommandExecutor, TabExecutor {
                 }
 
                 if (args[0].equalsIgnoreCase("removemaxpage")) {
-                    InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(target.getUniqueId()).removeMaxPage(maxPage);
+                    ServerTasks.dispatch(target, () -> InventoryPagesPlus.getDatabaseManager()
+                            .getPlayerInventoryDatabase(target.getUniqueId()).removeMaxPage(maxPage), () -> {});
                     MessageUtil.sendMessage(sender, Messages.COMMAND_INVENTORYPAGESPLUS_REMOVE_MAX_PAGE
                             .replace("%player%", args[1])
                             .replace("%number%", args[2]));

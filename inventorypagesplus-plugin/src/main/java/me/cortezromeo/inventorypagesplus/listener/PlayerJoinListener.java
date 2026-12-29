@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.listener;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.history.SnapshotReason;
@@ -16,15 +17,31 @@ public class PlayerJoinListener implements Listener {
         DebugManager.debug("LOADING EVENT", "Loaded PlayerJoinEvent.");
     }
 
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST)
+    public void prepare(org.bukkit.event.player.AsyncPlayerPreLoginEvent event) {
+        if (event.getLoginResult() != org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
+        try {
+            me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDataStorage.preload(event.getName(), event.getUniqueId().toString());
+        } catch (RuntimeException failure) {
+            InventoryPagesPlus.plugin.getLogger().log(java.util.logging.Level.SEVERE, "Cannot read inventory for " + event.getUniqueId(), failure);
+            event.disallow(org.bukkit.event.player.AsyncPlayerPreLoginEvent.Result.KICK_OTHER, "Your inventory could not be loaded. Please reconnect.");
+        }
+    }
+
     @EventHandler
     public void playerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-/*        Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
-            DatabaseManager.loadPlayerInventory(player.getName());
-        });*/
-        InventoryPagesPlus.getDatabaseManager().loadPlayerInventory(player.getName());
+
+        try {
+            InventoryPagesPlus.getDatabaseManager().loadPlayerInventory(player.getName());
+        } catch (RuntimeException failure) {
+            InventoryPagesPlus.plugin.getLogger().log(java.util.logging.Level.SEVERE, "Cannot apply inventory for " + player.getUniqueId(), failure);
+            player.kickPlayer("Your inventory could not be loaded. Please reconnect.");
+            return;
+        }
+        me.cortezromeo.inventorypagesplus.inventory.inventorysee.InvseeDelivery.deliver(player);
         if (Settings.HISTORY_ENABLED && Settings.HISTORY_SNAPSHOT_ON_JOIN) {
-            Bukkit.getScheduler().runTaskLater(InventoryPagesPlus.plugin, () -> {
+            ServerTasks.later(player, () -> {
                 if (player.isOnline() && Settings.HISTORY_SNAPSHOT_ON_JOIN
                         && InventoryPagesPlus.getHistoryManager() != null)
                     InventoryPagesPlus.getHistoryManager().capture(player, SnapshotReason.JOIN, false);

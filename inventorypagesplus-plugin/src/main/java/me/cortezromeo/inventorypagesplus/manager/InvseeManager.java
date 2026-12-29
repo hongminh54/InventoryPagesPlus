@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.manager;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.inventory.inventorysee.InventorySeeMain;
 import me.cortezromeo.inventorypagesplus.language.Messages;
@@ -13,51 +14,43 @@ import java.util.HashMap;
 
 public class InvseeManager {
 
-    private static final HashMap<Player, String> invseeOfflineTargetUUIDQueue = new HashMap<>();
+    private static final java.util.concurrent.ConcurrentMap<java.util.UUID, Object> requests =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     public static void openInventorySee(Player player, String targetName, boolean editMode) {
+        Object request = new Object();
+        java.util.UUID viewer = player.getUniqueId();
+        requests.put(viewer, request);
         Player target = Bukkit.getPlayer(targetName);
         if (target != null) {
+            requests.remove(viewer, request);
             new InventorySeeMain(player, targetName, target.getUniqueId().toString(), 0).open();
-        } else {
-            if (player.hasPermission("inventorypagesplus.invsee.offline") && player.hasPermission("inventorypagesplus.admin")) {
-                MessageUtil.sendMessage(player, Messages.GET_PLAYER_DATA.replace("%player%", targetName));
-
-                if (InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().containsKey(targetName)) {
-                    InventoryPagesPlus.getDatabaseManager().loadPlayerInventory(targetName);
-                    new InventorySeeMain(player, targetName, InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().get(targetName), 0).open();
-                } else {
-                    Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
-                        invseeOfflineTargetUUIDQueue.put(player, "/.");
-                        String UUID = PlayerInventoryDataStorage.getPlayerUUIDFromData(targetName, false);
-                        if (UUID == null) {
-                            MessageUtil.sendMessage(player, Messages.TARGETS_DATABASE_DOESNT_EXIST.replace("%player%", targetName));
-                            invseeOfflineTargetUUIDQueue.remove(player);
-                            return;
-                        }
-                        if (!InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase().containsKey(UUID)) {
-                            InventoryPagesPlus.getDatabaseManager().loadPlayerInventory(targetName);
-                            invseeOfflineTargetUUIDQueue.put(player, UUID);
-                        }
-                    });
-                    new BukkitRunnable() {
-                        @Override
-                        public void run() {
-                            if (!invseeOfflineTargetUUIDQueue.containsKey(player)) {
-                                cancel();
-                            } else {
-                                if (!invseeOfflineTargetUUIDQueue.get(player).equals("/.")) {
-                                    new InventorySeeMain(player, targetName, invseeOfflineTargetUUIDQueue.get(player), 0).open();
-                                    invseeOfflineTargetUUIDQueue.remove(player);
-                                    cancel();
-                                }
-                            }
-                        }
-                    }.runTaskTimer(InventoryPagesPlus.plugin, 10, 20);
-                }
-            } else {
-                MessageUtil.sendMessage(player, Messages.COMMAND_INVSEE_NO_OFFLINE_INVSEE_PERMISSION);
-            }
+            return;
         }
+        if (!player.hasPermission("inventorypagesplus.invsee.offline") || !player.hasPermission("inventorypagesplus.admin")) {
+            requests.remove(viewer, request);
+            MessageUtil.sendMessage(player, Messages.COMMAND_INVSEE_NO_OFFLINE_INVSEE_PERMISSION);
+            return;
+        }
+        MessageUtil.sendMessage(player, Messages.GET_PLAYER_DATA.replace("%player%", targetName));
+        ServerTasks.async(() -> {
+            try {
+                String uuid = PlayerInventoryDataStorage.getPlayerUUIDFromData(targetName, false);
+                var detached = uuid == null ? null : PlayerInventoryDataStorage.loadOfflinePlayerInventory(targetName, uuid);
+                ServerTasks.dispatch(player, () -> {
+                    if (!requests.remove(viewer, request) || !player.isOnline()) return;
+                    if (!player.hasPermission("inventorypagesplus.invsee.offline") || !player.hasPermission("inventorypagesplus.admin")) return;
+                    if (detached == null) {
+                        MessageUtil.sendMessage(player, Messages.TARGETS_DATABASE_DOESNT_EXIST.replace("%player%", targetName));
+                        return;
+                    }
+                    InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase().putIfAbsent(uuid, detached);
+                    new InventorySeeMain(player, targetName, uuid, 0).open();
+                }, () -> requests.remove(viewer, request));
+            } catch (RuntimeException failure) {
+                requests.remove(viewer, request);
+                InventoryPagesPlus.plugin.getLogger().log(java.util.logging.Level.WARNING, "Unable to open offline inventory", failure);
+            }
+        });
     }
 }

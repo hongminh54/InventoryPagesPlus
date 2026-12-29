@@ -215,7 +215,17 @@ advanced-pick-up-settings:
 autofix:
   enabled: true
   # Copy the enchantments of the old item onto the new one when fixing.
+  # Legacy default for rules created before per-rule enchant modes existed.
   toggle-enchant: true
+  # Enchant mode used for newly created rules (each rule can be changed later in the edit GUI):
+  # PLAYER_WINS: the player's enchantment level always wins on conflict, template-only enchants are added.
+  # TEMPLATE_WINS: the new template defines all enchantments, the player's levels are replaced.
+  # KEEP_HIGHER: on conflict the higher level is kept, neither side is silently downgraded.
+  # An unknown value falls back to the legacy "toggle-enchant" behaviour.
+  default-enchant-mode: KEEP_HIGHER
+  # Allow rules built from vanilla items (no custom name). They match by material,
+  # and the edit GUI can require an exact lore match per rule to tell same-material items apart.
+  allow-vanilla-rules: true
   # File (inside the plugin data folder) storing rules and the list of already fixed players.
   data-file: 'autofix-data.yml'
   # How many online players are processed per tick when using "autofix force" without a target.

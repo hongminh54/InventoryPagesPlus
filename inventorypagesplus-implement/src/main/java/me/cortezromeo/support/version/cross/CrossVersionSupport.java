@@ -2,8 +2,6 @@ package me.cortezromeo.support.version.cross;
 
 import com.cryptomorin.xseries.XMaterial;
 import com.cryptomorin.xseries.XSound;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
 import me.cortezromeo.inventorypagesplus.server.VersionSupport;
 import org.bukkit.*;
 import org.bukkit.inventory.ItemStack;
@@ -11,16 +9,8 @@ import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
-import org.bukkit.profile.PlayerProfile;
-import org.bukkit.profile.PlayerTextures;
 
-import java.net.MalformedURLException;
-import java.net.URI;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -36,9 +26,18 @@ public class CrossVersionSupport extends VersionSupport {
     private static final String SOUND_JAVADOC = "https://hub.spigotmc.org/javadocs/spigot/org/bukkit/Sound.html";
 
     private final NamespacedKey customDataKey;
+    private final boolean modernHeads;
 
     public CrossVersionSupport(Plugin plugin) {
         super(plugin);
+        boolean supportsProfiles;
+        try {
+            Bukkit.class.getMethod("createPlayerProfile", String.class);
+            supportsProfiles = true;
+        } catch (NoSuchMethodException legacy) {
+            supportsProfiles = false;
+        }
+        modernHeads = supportsProfiles;
         this.customDataKey = new NamespacedKey(plugin, "customdata");
     }
 
@@ -86,13 +85,19 @@ public class CrossVersionSupport extends VersionSupport {
     public ItemStack getHeadItemFromPlayerName(String playerName) {
         // A name only profile is filled in by the server itself, so heads of real players never
         // need version specific profile injection.
-        return createHead(Bukkit.createPlayerProfile(playerName));
+        if (modernHeads) return ModernHeads.named(playerName);
+        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
+        SkullMeta meta = (SkullMeta) head.getItemMeta();
+        meta.setOwner(playerName);
+        head.setItemMeta(meta);
+        return head;
     }
 
     @Override
     public ItemStack getHeadItemFromBase64(String headValue) {
         try {
-            return createHead(textureProfileOf(headValue));
+            if (modernHeads) return ModernHeads.textured(headValue);
+            return LegacyHeads.textured(headValue);
         } catch (Exception exception) {
             getPlugin().getLogger().warning("Unable to read the custom head value: " + headValue);
             exception.printStackTrace();
@@ -157,40 +162,6 @@ public class CrossVersionSupport extends VersionSupport {
 
         String withoutHex = HEX_PATTERN.matcher(textToStrip).replaceAll("");
         return LEGACY_COLOR_PATTERN.matcher(ChatColor.stripColor(withoutHex)).replaceAll("");
-    }
-
-    private ItemStack createHead(PlayerProfile profile) {
-        ItemStack head = new ItemStack(Material.PLAYER_HEAD);
-        ItemMeta itemMeta = head.getItemMeta();
-        if (!(itemMeta instanceof SkullMeta skullMeta))
-            return head;
-
-        skullMeta.setOwnerProfile(profile);
-        head.setItemMeta(skullMeta);
-        return head;
-    }
-
-    /**
-     * The base64 value copied from minecraft-heads.com only wraps the texture url, and the profile
-     * API is given that url instead of a raw property, which keeps heads free of reflection.
-     */
-    private PlayerProfile textureProfileOf(String headValue) throws MalformedURLException {
-        JsonObject skin = JsonParser.parseString(new String(Base64.getDecoder().decode(headValue), StandardCharsets.UTF_8))
-                .getAsJsonObject()
-                .getAsJsonObject("textures")
-                .getAsJsonObject("SKIN");
-
-        // A texture only head is identified by a stable id built from its own value.
-        PlayerProfile profile = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(headValue.getBytes(StandardCharsets.UTF_8)));
-        PlayerTextures textures = profile.getTextures();
-        URL skinUrl = URI.create(skin.get("url").getAsString()).toURL();
-        String skinModel = skin.has("model") ? skin.get("model").getAsString() : null;
-        if ("slim".equalsIgnoreCase(skinModel))
-            textures.setSkin(skinUrl, PlayerTextures.SkinModel.SLIM);
-        else
-            textures.setSkin(skinUrl);
-
-        return profile;
     }
 
     /**

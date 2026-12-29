@@ -35,6 +35,11 @@ public class MessageUtil {
         if (player == null || message.isEmpty())
             return;
 
+        if (!me.cortezromeo.inventorypagesplus.support.ServerTasks.owns(player)) {
+            String original = message;
+            me.cortezromeo.inventorypagesplus.support.ServerTasks.next(player, () -> sendMessage(player, original));
+            return;
+        }
         if (InventoryPagesPlus.isPapiSupport())
             message = PlaceholderAPI.setPlaceholders(player, message);
 

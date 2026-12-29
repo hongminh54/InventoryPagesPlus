@@ -53,7 +53,9 @@ public class InventoryClickListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onInventoryDrag(InventoryDragEvent event) {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
-        if (holder instanceof CustomInventoryBase custom && custom.isReadOnly()) {
+        if ((holder instanceof CustomInventoryBase custom && custom.isReadOnly())
+                || (holder instanceof me.cortezromeo.inventorypagesplus.inventory.inventorysee.InventorySee
+                && event.getRawSlots().stream().anyMatch(slot -> slot < event.getView().getTopInventory().getSize()))) {
             event.setCancelled(true);
             event.setResult(Event.Result.DENY);
         }

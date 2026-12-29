@@ -70,12 +70,12 @@ class JoinAutoSavePerformanceTest extends MockBukkitTestBase {
     }
 
     @Test
-    void autoSaveTaskIsScheduledOffTheMainThread() {
+    void autosaveCapturesOnTheOwnerThread() {
         AutoSaveTask autoSaveTask = new AutoSaveTask(60);
         try {
             BukkitTask task = autoSaveTask.getBukkitTask();
             assertTrue(task instanceof ScheduledTask, "Expected the MockBukkit task implementation.");
-            assertFalse(((ScheduledTask) task).isSync(), "Autosave must never run on the main thread.");
+            assertTrue(((ScheduledTask) task).isSync(), "Live inventory capture must run on the owner thread.");
         } finally {
             autoSaveTask.cancel();
         }

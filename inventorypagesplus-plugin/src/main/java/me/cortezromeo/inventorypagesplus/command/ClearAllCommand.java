@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.command;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.history.SnapshotReason;
@@ -41,6 +42,7 @@ public class ClearAllCommand implements CommandExecutor, TabExecutor {
             String targetName = args[0];
             Player target = Bukkit.getPlayer(targetName);
             if (target != null) {
+                ServerTasks.dispatch(target, () -> {
                 if (InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase().containsKey(target.getUniqueId().toString())) {
                     PlayerInventoryDatabase playerInventoryData = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(target.getUniqueId());
                     if (Settings.HISTORY_ENABLED && Settings.HISTORY_SNAPSHOT_BEFORE_CLEAR)
@@ -50,11 +52,12 @@ public class ClearAllCommand implements CommandExecutor, TabExecutor {
                     playerInventoryData.showPage(target.getGameMode());
                     MessageUtil.sendMessage(sender, Messages.COMMAND_CLEAR_CLEAR_ALL_TARGET.replace("%player%", targetName));
                     MessageUtil.sendMessage(target, Messages.COMMAND_CLEAR_CLEAR_ALL_TARGETS_MESSAGE.replace("%player%", sender.getName()));
-                    return false;
+
                 }
+                }, () -> {});
             } else {
                 MessageUtil.sendMessage(sender, Messages.GET_PLAYER_DATA.replace("%player%", targetName));
-                if (InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().containsKey(targetName)) {
+                if (InventoryPagesPlus.getDatabaseManager().getCachedPlayerUUID(targetName) != null) {
                     InventoryPagesPlus.getDatabaseManager().loadPlayerInventory(targetName);
                     PlayerInventoryDatabase data = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(targetName);
                     if (data != null) {
@@ -66,11 +69,11 @@ public class ClearAllCommand implements CommandExecutor, TabExecutor {
                     }
                     MessageUtil.sendMessage(sender, Messages.COMMAND_CLEAR_CLEAR_ALL_TARGET.replace("%player%", targetName));
                 } else {
-                    Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
+                    ServerTasks.async(() -> {
                         String targetUUID = PlayerInventoryDataStorage.getPlayerUUIDFromData(targetName, false);
                         PlayerInventoryDatabase detached = targetUUID == null ? null
                                 : PlayerInventoryDataStorage.loadOfflinePlayerInventory(targetName, targetUUID);
-                        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+                        ServerTasks.next(Bukkit.getPlayerExact(targetName), () -> {
                             if (targetUUID == null) {
                                 MessageUtil.sendMessage(sender, Messages.TARGETS_DATABASE_DOESNT_EXIST.replace("%player%", targetName));
                                 return;

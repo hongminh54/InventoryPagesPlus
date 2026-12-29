@@ -3,7 +3,7 @@
 This software runs on [Spigot](https://www.spigotmc.org/) and NMS.
 Spigot forks without compiled NMS code are not supported.
 Officially supported servers are [spigot](https://www.spigotmc.org/) and [paper](https://papermc.io/).
-It is required to use [**Java 11**](https://www.oracle.com/java/technologies/javase/jdk11-archive-downloads.html) or newer.
+The plugin requires Java 16 or newer. Use the JDK required by your server distribution. The default Maven test profile requires JDK 25.
 
 # Soft-depend plugins
 You might need these plugins to utilize my plugin resources totally.

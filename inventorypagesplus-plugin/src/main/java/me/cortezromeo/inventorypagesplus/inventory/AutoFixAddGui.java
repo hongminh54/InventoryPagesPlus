@@ -1,6 +1,7 @@
 package me.cortezromeo.inventorypagesplus.inventory;
 
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
+import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.file.inventory.AutoFixAddInventoryFile;
 import me.cortezromeo.inventorypagesplus.language.Messages;
 import me.cortezromeo.inventorypagesplus.manager.AutoFixManager;
@@ -124,7 +125,7 @@ public class AutoFixAddGui extends CustomInventoryBase implements Listener {
             boolean hasNew = newItem != null && newItem.getType() != Material.AIR;
             if (!hasOld && !hasNew)
                 continue;
-            if (!hasOld || !hasValidName(oldItem)) {
+            if (!hasOld || !isValidOld(oldItem)) {
                 MessageUtil.sendMessage(owner, Messages.COMMAND_AUTOFIX_RULE_INVALID_OLD_PAIR.replace("%pair%", String.valueOf(i + 1)));
                 return;
             }
@@ -140,7 +141,7 @@ public class AutoFixAddGui extends CustomInventoryBase implements Listener {
             ItemStack newItem = inventory.getItem(newSlots.get(i));
             if (oldItem == null || oldItem.getType() == Material.AIR || newItem == null || newItem.getType() == Material.AIR)
                 continue;
-            AutoFixManager.addFix(oldItem, newItem);
+            AutoFixManager.addFix(oldItem, newItem, false, Settings.AUTOFIX_DEFAULT_ENCHANT_MODE);
             // The rule is stored as a serialized blob, hand the physical items back to the admin.
             ItemUtil.giveOrDrop(owner, oldItem);
             ItemUtil.giveOrDrop(owner, newItem);
@@ -157,7 +158,10 @@ public class AutoFixAddGui extends CustomInventoryBase implements Listener {
         owner.closeInventory();
     }
 
-    private boolean hasValidName(ItemStack item) {
+    // Nameless items are valid vanilla rules while the config allows them.
+    private boolean isValidOld(ItemStack item) {
+        if (Settings.AUTOFIX_ALLOW_VANILLA_RULES)
+            return true;
         if (!item.hasItemMeta())
             return false;
         ItemMeta itemMeta = item.getItemMeta();

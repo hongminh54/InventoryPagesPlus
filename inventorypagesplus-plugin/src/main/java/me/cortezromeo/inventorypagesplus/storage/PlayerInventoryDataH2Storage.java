@@ -65,7 +65,8 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
             statement.executeUpdate("ALTER TABLE " + table + " ADD COLUMN IF NOT EXISTS PROTECTIONBANUNTIL BIGINT DEFAULT 0");
             DebugManager.debug("LOADING DATABASE (H2)", "Connected to table " + table + ".");
         } catch (Exception e) {
-            e.printStackTrace();
+            disable();
+            throw new IllegalStateException("Cannot initialize H2 schema", e);
         }
     }
 
@@ -109,10 +110,7 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
         int maxPageDefault = Settings.INVENTORY_SETTINGS_MAX_PAGE_DEFAULT;
         if (maxPageDefault < 0)
             maxPageDefault = 0;
-        PlayerInventoryDatabase data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
-
-        if (!hasDataUUID(playerUUID))
-            return data;
+        PlayerInventory data = new PlayerInventory(player, playerName, playerUUID, maxPageDefault, null, null, PlayerPageInventory.prevItem, PlayerPageInventory.prevPos, PlayerPageInventory.nextItem, PlayerPageInventory.nextPos, PlayerPageInventory.noPageItem);
 
         String query = "select * from " + table + " where UUID=?";
         try (PreparedStatement ps = connection.prepareStatement(query)) {
@@ -120,7 +118,6 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
             ResultSet resultSet = ps.executeQuery();
 
             while (resultSet.next()) {
-                // Load protection first so setMaxPage's save/show side effects honor the locked state.
                 data.setProtectionPinHash(resultSet.getString("PROTECTIONPIN"));
                 data.setProtectionAttempts(resultSet.getInt("PROTECTIONATTEMPTS"));
                 data.setProtectionBanUntil(resultSet.getLong("PROTECTIONBANUNTIL"));
@@ -129,7 +126,7 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
                 int currentPage = resultSet.getInt("PAGE");
                 String creativeItemsString = resultSet.getString("CREATIVEITEMS");
 
-                data.setMaxPage(maxPage);
+                data.loadMaxPage(maxPage);
                 if (Settings.INVENTORY_SETTINGS_USE_SAVED_CURRENT_PAGE)
                     data.setCurrentPage(currentPage);
 
@@ -174,7 +171,7 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
             data.setPlayerName(playerName);
             data.setPlayerUUID(playerUUID);
         } catch (Exception exception) {
-            InventoryPagesPlus.plugin.getLogger().log(Level.WARNING, "Unable to load H2 inventory.", exception);
+            throw new IllegalStateException("Unable to load H2 inventory " + playerUUID, exception);
         }
         return data;
     }
@@ -212,8 +209,8 @@ public class PlayerInventoryDataH2Storage implements PlayerInventoryStorage {
                 return UUID.nameUUIDFromBytes(offlinePlayerString.getBytes(StandardCharsets.UTF_8)).toString();
             }
         }
-        if (InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().containsKey(playerName))
-            return InventoryPagesPlus.getDatabaseManager().getTempPlayerUUID().get(playerName);
+        String cachedUUID = InventoryPagesPlus.getDatabaseManager().getCachedPlayerUUID(playerName);
+        if (cachedUUID != null) return cachedUUID;
 
         String UUID = null;
         String query = "select * from " + table + " where PLAYERNAME=?";

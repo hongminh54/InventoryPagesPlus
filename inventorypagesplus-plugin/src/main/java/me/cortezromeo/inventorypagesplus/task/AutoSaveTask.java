@@ -1,7 +1,11 @@
 package me.cortezromeo.inventorypagesplus.task;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.manager.DebugManager;
+import me.cortezromeo.inventorypagesplus.storage.PlayerInventory;
+import me.cortezromeo.inventorypagesplus.storage.PlayerInventoryDataStorage;
+import org.bukkit.entity.Player;
 import org.bukkit.Bukkit;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -10,7 +14,7 @@ public class AutoSaveTask implements Runnable {
     private final BukkitTask task;
 
     public AutoSaveTask(int time) {
-        this.task = Bukkit.getScheduler().runTaskTimerAsynchronously(InventoryPagesPlus.plugin, this, 20L * time, 20L * time);
+        this.task = ServerTasks.repeat(this, 20L * time, 20L * time);
     }
 
     public BukkitTask getBukkitTask() {
@@ -23,13 +27,15 @@ public class AutoSaveTask implements Runnable {
 
     @Override
     public void run() {
-        if (Bukkit.getOnlinePlayers().isEmpty()) {
-            DebugManager.debug("AUTO SAVE", "The database is not saved because there is no players.");
-            return;
+        for (Player player : Bukkit.getOnlinePlayers()) {
+            ServerTasks.dispatch(player, () -> {
+                var data = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(player.getUniqueId());
+                if (data instanceof PlayerInventory inventory && player.isOnline()) {
+                    inventory.saveCurrentPage();
+                    PlayerInventoryDataStorage.queueAutosave(inventory.detachedCopy());
+                }
+            }, () -> {});
         }
-
-        InventoryPagesPlus.getDatabaseManager().updateAndSaveAllInventoriesToDatabase();
-        DebugManager.debug("AUTO SAVE", "Saved " + Bukkit.getOnlinePlayers().size() + " player database.");
     }
 
     public void cancel() {

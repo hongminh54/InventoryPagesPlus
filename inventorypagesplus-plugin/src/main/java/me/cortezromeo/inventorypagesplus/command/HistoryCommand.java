@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.command;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.history.HistoryDates;
@@ -25,7 +26,7 @@ import java.time.format.DateTimeParseException;
 import java.util.*;
 
 public class HistoryCommand implements CommandExecutor, TabExecutor {
-    private final Map<UUID, UUID> requests = new HashMap<>();
+    private final Map<UUID, UUID> requests = new java.util.concurrent.ConcurrentHashMap<>();
     private boolean savingAll;
 
     public HistoryCommand() {
@@ -100,7 +101,7 @@ public class HistoryCommand implements CommandExecutor, TabExecutor {
         }
 
         // Natural lookup fabricates UUIDs in offline mode. Require stored data instead.
-        Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.async(() -> {
             String resolvedUUID = null;
             boolean failed = false;
             try {
@@ -117,7 +118,7 @@ public class HistoryCommand implements CommandExecutor, TabExecutor {
             boolean lookupFailed = failed;
             if (InventoryPagesPlus.plugin.isEnabled()) {
                 try {
-                    Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+                    ServerTasks.next(sender instanceof Player ? (Player) sender : null, () -> {
                         Player currentViewer = currentViewer(viewerId, request);
                         if (currentViewer == null)
                             return;
@@ -184,7 +185,7 @@ public class HistoryCommand implements CommandExecutor, TabExecutor {
                     if (!InventoryPagesPlus.plugin.isEnabled())
                         return;
                     try {
-                        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+                        ServerTasks.next(sender instanceof Player ? (Player) sender : null, () -> {
                             if (failure == null && Boolean.TRUE.equals(saved))
                                 savedCount++;
                             else
@@ -215,7 +216,7 @@ public class HistoryCommand implements CommandExecutor, TabExecutor {
             if (!InventoryPagesPlus.plugin.isEnabled())
                 return;
             try {
-                Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+                ServerTasks.next(sender instanceof Player ? (Player) sender : null, () -> {
                     CommandSender currentSender = senderId == null ? console : Bukkit.getPlayer(senderId);
                     if (currentSender == null || !checkAccess(currentSender, targetUUID, resolvedName, true))
                         return;
@@ -240,7 +241,7 @@ public class HistoryCommand implements CommandExecutor, TabExecutor {
         long from = date == null ? HistoryDates.cutoff() : HistoryDates.start(date);
         long to = date == null ? Long.MAX_VALUE : HistoryDates.start(date.plusDays(1));
         InventoryPagesPlus.getHistoryManager().loadSummaries(targetUUID, from, to,
-                summaries -> completeHistory(viewerId, request, targetUUID, targetName, initialPage, summaries));
+                ServerTasks.callback(viewer, summaries -> completeHistory(viewerId, request, targetUUID, targetName, initialPage, summaries)));
     }
 
     private void completeHistory(UUID viewerId, UUID request, String targetUUID, String targetName,

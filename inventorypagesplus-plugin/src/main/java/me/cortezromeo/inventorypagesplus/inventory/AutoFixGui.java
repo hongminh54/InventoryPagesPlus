@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.inventory;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.file.inventory.AutoFixInventoryFile;
 import me.cortezromeo.inventorypagesplus.manager.AutoFixManager;
@@ -79,8 +80,12 @@ public class AutoFixGui extends CustomInventoryBase {
                 List<String> lore = itemMeta.hasLore() ? new ArrayList<>(itemMeta.getLore()) : new ArrayList<>();
                 ItemStack newItem = AutoFixManager.getNewItem(key);
                 String newItemName = newItem == null ? Material.AIR.name() : newItem.getType().name();
+                AutoFixManager.RuleOptions options = AutoFixManager.getOptions(key);
                 for (String line : config.getStringList("rule-lore"))
-                    lore.add(InventoryPagesPlus.nms.addColor(line.replace("%key%", key).replace("%newItem%", newItemName)));
+                    lore.add(InventoryPagesPlus.nms.addColor(line.replace("%key%", key)
+                            .replace("%newItem%", newItemName)
+                            .replace("%enchantMode%", options.enchantMode.name())
+                            .replace("%matchLore%", options.matchLore ? "ON" : "OFF")));
                 itemMeta.setLore(lore);
                 display.setItemMeta(itemMeta);
             }
@@ -110,20 +115,20 @@ public class AutoFixGui extends CustomInventoryBase {
                 reopen();
             }
         } else if (rawSlot == addSlot) {
-            Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> new AutoFixAddGui(owner).open());
+            ServerTasks.next(owner, () -> new AutoFixAddGui(owner).open());
         } else if (ruleSlots.contains(rawSlot)) {
             int index = page * ruleSlots.size() + ruleSlots.indexOf(rawSlot);
             List<String> keys = AutoFixManager.getRuleKeys();
             if (index < keys.size()) {
                 String key = keys.get(index);
-                Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> new AutoFixEditGui(owner, key).open());
+                ServerTasks.next(owner, () -> new AutoFixEditGui(owner, key).open());
             }
         }
     }
 
     // Reopen on the next tick so the %page% title refreshes without opening an inventory mid-click.
     private void reopen() {
-        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, this::open);
+        ServerTasks.next(owner, this::open);
     }
 
     private ItemStack guiItem(String key) {

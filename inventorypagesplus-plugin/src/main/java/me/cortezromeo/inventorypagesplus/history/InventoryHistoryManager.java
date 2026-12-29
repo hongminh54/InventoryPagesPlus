@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.history;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.enums.DatabaseType;
@@ -35,7 +36,7 @@ public class InventoryHistoryManager {
     private final ConcurrentHashMap<String, String> lastHashCache = new ConcurrentHashMap<>();
     private final Set<CompletableFuture<Boolean>> pendingSaves = ConcurrentHashMap.newKeySet();
     private final Set<String> pendingPeriodic = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> restoring = new HashSet<>();
+    private final Set<UUID> restoring = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean maintenancePending = new AtomicBoolean();
     private ExecutorService executor;
     private InventoryHistoryStorage storage;
@@ -231,12 +232,11 @@ public class InventoryHistoryManager {
     public CompletableFuture<Boolean> capture(Player player, SnapshotReason reason, boolean force) {
         if (player == null || !isAvailable())
             return CompletableFuture.completedFuture(false);
-        if (!Bukkit.isPrimaryThread()) {
-            UUID uuid = player.getUniqueId();
+        if (!ServerTasks.owns(player)) {
             CompletableFuture<Boolean> result = new CompletableFuture<>();
-            if (!onMain(() -> capture(Bukkit.getPlayer(uuid), reason, force)
-                    .whenComplete((saved, error) -> result.complete(error == null && Boolean.TRUE.equals(saved)))))
-                result.complete(false);
+            ServerTasks.dispatch(player, () -> capture(player, reason, force)
+                    .whenComplete((saved, error) -> result.complete(error == null && Boolean.TRUE.equals(saved))),
+                    () -> result.complete(false));
             return result;
         }
         if (!player.isOnline())
@@ -257,11 +257,12 @@ public class InventoryHistoryManager {
                                               Player equipmentSource) {
         if (data == null || !isAvailable() || pendingSaves.size() >= Settings.HISTORY_MAX_PENDING)
             return CompletableFuture.completedFuture(false);
-        if (!Bukkit.isPrimaryThread()) {
+        Player owner = equipmentSource == null ? data.getPlayer() : equipmentSource;
+        if (!ServerTasks.owns(owner)) {
             CompletableFuture<Boolean> result = new CompletableFuture<>();
-            if (!onMain(() -> capture(data, reason, force, equipmentSource)
-                    .whenComplete((saved, error) -> result.complete(error == null && Boolean.TRUE.equals(saved)))))
-                result.complete(false);
+            ServerTasks.dispatch(owner, () -> capture(data, reason, force, equipmentSource)
+                    .whenComplete((saved, error) -> result.complete(error == null && Boolean.TRUE.equals(saved))),
+                    () -> result.complete(false));
             return result;
         }
         try {
@@ -359,9 +360,9 @@ public class InventoryHistoryManager {
 
     public void extractItem(Player admin, String playerUUID, String snapshotId, long createdAt,
                             SnapshotSlotType type, int page, int slot, Consumer<ItemStack> callback) {
-        if (!Bukkit.isPrimaryThread()) {
+        if (!ServerTasks.owns(admin)) {
             UUID adminId = admin == null ? null : admin.getUniqueId();
-            onMain(() -> extractItem(adminId == null ? null : Bukkit.getPlayer(adminId), playerUUID,
+            ServerTasks.next(admin, () -> extractItem(adminId == null ? null : Bukkit.getPlayer(adminId), playerUUID,
                     snapshotId, createdAt, type, page, slot, callback));
             return;
         }
@@ -386,7 +387,7 @@ public class InventoryHistoryManager {
                     failure("extract item", exception);
                 }
                 ItemStack result = taken;
-                onMain(() -> {
+                ServerTasks.next(admin, () -> {
                     if (result == null) {
                         callback.accept(null);
                         return;
@@ -412,19 +413,19 @@ public class InventoryHistoryManager {
         cancelTasks();
         if (!isAvailable())
             return;
-        maintenanceTask = Bukkit.getScheduler().runTaskTimer(InventoryPagesPlus.plugin, this::scheduleMaintenance,
+        maintenanceTask = ServerTasks.repeat(this::scheduleMaintenance,
                 20L, Settings.HISTORY_RETENTION_INTERVAL_SECONDS * 20L);
         if (Settings.HISTORY_SNAPSHOT_INTERVAL_SECONDS == 0)
             return;
         long interval = Settings.HISTORY_SNAPSHOT_INTERVAL_SECONDS * 20L;
-        periodicTask = Bukkit.getScheduler().runTaskTimer(InventoryPagesPlus.plugin, () -> {
+        periodicTask = ServerTasks.repeat(() -> {
             if (!isAvailable() || sweepRunning || Bukkit.getOnlinePlayers().isEmpty())
                 return;
             List<UUID> players = new ArrayList<>();
             for (Player player : Bukkit.getOnlinePlayers())
                 players.add(player.getUniqueId());
             sweepRunning = true;
-            sweepTask = new BukkitRunnable() {
+            sweepTask = ServerTasks.repeat(new Runnable() {
                 private int index;
 
                 @Override
@@ -445,11 +446,11 @@ public class InventoryHistoryManager {
                     }
                     if (!isAvailable() || index >= players.size()) {
                         sweepRunning = false;
+                        sweepTask.cancel();
                         sweepTask = null;
-                        cancel();
                     }
                 }
-            }.runTaskTimer(InventoryPagesPlus.plugin, 1L, 1L);
+            }, 1L, 1L);
         }, interval, interval);
     }
 
@@ -567,9 +568,9 @@ public class InventoryHistoryManager {
     }
 
     public void restore(Player target, InventorySnapshot snapshot, Consumer<Boolean> callback) {
-        if (!Bukkit.isPrimaryThread()) {
+        if (!ServerTasks.owns(target)) {
             UUID uuid = target == null ? null : target.getUniqueId();
-            onMain(() -> restore(uuid == null ? null : Bukkit.getPlayer(uuid), snapshot, callback));
+            ServerTasks.next(target, () -> restore(uuid == null ? null : Bukkit.getPlayer(uuid), snapshot, callback));
             return;
         }
         if (!isAvailable() || !Settings.HISTORY_RESTORE_ENABLED || target == null || !target.isOnline()
@@ -594,7 +595,7 @@ public class InventoryHistoryManager {
             callback.accept(false);
             return;
         }
-        saveAsync(before, true).thenAccept(saved -> onMain(() -> {
+        saveAsync(before, true).thenAccept(saved -> ServerTasks.next(target, () -> {
             Player player = Bukkit.getPlayer(uuid);
             PlayerInventoryDatabase current = InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(uuid);
             if (!saved || !isAvailable() || !Settings.HISTORY_RESTORE_ENABLED || player == null || !player.isOnline()
@@ -664,12 +665,12 @@ public class InventoryHistoryManager {
     private boolean onMain(Runnable task) {
         if (stopping || !InventoryPagesPlus.plugin.isEnabled())
             return false;
-        if (Bukkit.isPrimaryThread()) {
+        if (ServerTasks.owns(null)) {
             task.run();
             return true;
         }
         try {
-            Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> {
+            ServerTasks.next(null, () -> {
                 if (!stopping && InventoryPagesPlus.plugin.isEnabled())
                     task.run();
             });

@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus.command;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
 import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.language.Messages;
@@ -335,6 +336,10 @@ public class ProtectionCommand implements CommandExecutor, TabExecutor {
 
         // Offline targets are resolved through the name-based database loader.
         Player target = Bukkit.getPlayerExact(args[2]);
+        ServerTasks.dispatch(target, () -> applyAdmin(player, target, args), () -> {});
+    }
+
+    private void applyAdmin(Player player, Player target, String[] args) {
         PlayerInventoryDatabase targetData = target != null
                 ? getData(target)
                 : InventoryPagesPlus.getDatabaseManager().getPlayerInventoryDatabase(args[2], true);

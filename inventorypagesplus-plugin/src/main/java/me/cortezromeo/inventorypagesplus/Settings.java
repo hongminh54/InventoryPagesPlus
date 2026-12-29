@@ -1,6 +1,7 @@
 package me.cortezromeo.inventorypagesplus;
 
 import me.cortezromeo.inventorypagesplus.history.HistoryDates;
+import me.cortezromeo.inventorypagesplus.manager.AutoFixManager;
 import me.cortezromeo.inventorypagesplus.manager.DebugManager;
 import me.cortezromeo.inventorypagesplus.manager.ProtectionManager;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -83,6 +84,8 @@ public class Settings {
     public static String DATABASE_SETTINGS_MYSQL_HISTORY_TABLE;
     public static boolean AUTOFIX_ENABLED;
     public static boolean AUTOFIX_TOGGLE_ENCHANT;
+    public static boolean AUTOFIX_ALLOW_VANILLA_RULES;
+    public static AutoFixManager.EnchantMode AUTOFIX_DEFAULT_ENCHANT_MODE;
     public static String AUTOFIX_DATA_FILE;
     public static int AUTOFIX_PLAYERS_PER_TICK;
     public static boolean UPDATE_CHECKER_ENABLED;
@@ -184,6 +187,9 @@ public class Settings {
         AUTOFIX_ENABLED = configuration.getBoolean("autofix.enabled", true);
         UPDATE_CHECKER_ENABLED = configuration.getBoolean("update-checker.enabled", true);
         AUTOFIX_TOGGLE_ENCHANT = configuration.getBoolean("autofix.toggle-enchant", true);
+        AUTOFIX_ALLOW_VANILLA_RULES = configuration.getBoolean("autofix.allow-vanilla-rules", true);
+        // An unknown or missing mode keeps the legacy toggle-enchant behaviour.
+        AUTOFIX_DEFAULT_ENCHANT_MODE = AutoFixManager.parseEnchantMode(configuration.getString("autofix.default-enchant-mode", null));
         AUTOFIX_DATA_FILE = configuration.getString("autofix.data-file", "autofix-data.yml");
         AUTOFIX_PLAYERS_PER_TICK = Math.max(1, configuration.getInt("autofix.players-per-tick", 1));
         DebugManager.debug("SETTINGS", "Loaded settings from config yaml.");

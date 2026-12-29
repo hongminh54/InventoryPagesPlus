@@ -1,6 +1,8 @@
 package me.cortezromeo.inventorypagesplus.inventory;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.InventoryPagesPlus;
+import me.cortezromeo.inventorypagesplus.Settings;
 import me.cortezromeo.inventorypagesplus.file.inventory.AutoFixEditInventoryFile;
 import me.cortezromeo.inventorypagesplus.language.Messages;
 import me.cortezromeo.inventorypagesplus.manager.AutoFixManager;
@@ -33,9 +35,13 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
     private final int previewSlot;
     private final int confirmSlot;
     private final int deleteSlot;
+    private final int enchantModeSlot;
+    private final int matchLoreSlot;
     private final List<Integer> decorSlots;
     private final List<Integer> separatorSlots;
     private final String key;
+    private boolean matchLore;
+    private AutoFixManager.EnchantMode enchantMode;
 
     public AutoFixEditGui(Player owner, String key) {
         super(owner);
@@ -48,8 +54,13 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
         previewSlot = config.getInt("preview-slot", 13);
         confirmSlot = config.getInt("confirm-slot", 17);
         deleteSlot = config.getInt("delete-slot", 26);
+        enchantModeSlot = config.getInt("enchant-mode-slot", 21);
+        matchLoreSlot = config.getInt("match-lore-slot", 22);
         decorSlots = config.getIntegerList("decor-slots");
         separatorSlots = config.getIntegerList("separator-slots");
+        AutoFixManager.RuleOptions options = AutoFixManager.getOptions(key);
+        matchLore = options.matchLore;
+        enchantMode = options.enchantMode;
     }
 
     @Override
@@ -79,6 +90,13 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
             inventory.setItem(slot, guiItem("separator"));
         inventory.setItem(confirmSlot, guiItem("confirm"));
         inventory.setItem(deleteSlot, guiItem("delete"));
+        renderOptionButtons();
+    }
+
+    // Re-rendered whenever an option is cycled so the button lore shows the live state.
+    private void renderOptionButtons() {
+        inventory.setItem(enchantModeSlot, guiItem("enchantMode"));
+        inventory.setItem(matchLoreSlot, guiItem("matchLore"));
     }
 
     @Override
@@ -88,7 +106,7 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
         int slot = event.getSlot();
         if (slot == oldSlot || slot == newSlot) {
             // The click mutates the slot after the event, refresh the preview one tick later.
-            Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, this::updatePreview);
+            ServerTasks.next(owner, this::updatePreview);
             return;
         }
         event.setCancelled(true);
@@ -96,6 +114,15 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
             confirm();
         else if (slot == deleteSlot)
             delete();
+        else if (slot == enchantModeSlot) {
+            AutoFixManager.EnchantMode[] modes = AutoFixManager.EnchantMode.values();
+            enchantMode = modes[(enchantMode.ordinal() + 1) % modes.length];
+            renderOptionButtons();
+            updatePreview();
+        } else if (slot == matchLoreSlot) {
+            matchLore = !matchLore;
+            renderOptionButtons();
+        }
     }
 
     @EventHandler
@@ -138,7 +165,7 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
             inventory.setItem(previewSlot, null);
             return;
         }
-        ItemStack preview = AutoFixManager.buildFixedItem(oldItem, newItem);
+        ItemStack preview = AutoFixManager.buildFixedItem(oldItem, newItem, enchantMode);
         if (preview == null) {
             inventory.setItem(previewSlot, null);
             return;
@@ -157,8 +184,10 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
     private void confirm() {
         ItemStack oldItem = inventory.getItem(oldSlot);
         ItemStack newItem = inventory.getItem(newSlot);
-        if (oldItem == null || oldItem.getType() == Material.AIR || !oldItem.hasItemMeta()
-                || oldItem.getItemMeta() == null || !oldItem.getItemMeta().hasDisplayName()) {
+        boolean named = oldItem != null && oldItem.hasItemMeta()
+                && oldItem.getItemMeta() != null && oldItem.getItemMeta().hasDisplayName();
+        // A nameless old item is only rejected while vanilla rules are turned off.
+        if (oldItem == null || oldItem.getType() == Material.AIR || (!named && !Settings.AUTOFIX_ALLOW_VANILLA_RULES)) {
             MessageUtil.sendMessage(owner, Messages.COMMAND_AUTOFIX_RULE_INVALID_OLD);
             return;
         }
@@ -166,7 +195,7 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
             MessageUtil.sendMessage(owner, Messages.COMMAND_AUTOFIX_RULE_INVALID_NEW);
             return;
         }
-        String newKey = AutoFixManager.addFix(oldItem, newItem);
+        String newKey = AutoFixManager.addFix(oldItem, newItem, matchLore, enchantMode);
         // Renaming or swapping the old item changes the rule key, drop the stale rule.
         if (!newKey.equals(key))
             AutoFixManager.removeFix(key);
@@ -186,16 +215,27 @@ public class AutoFixEditGui extends CustomInventoryBase implements Listener {
     }
 
     private void backToList() {
-        Bukkit.getScheduler().runTask(InventoryPagesPlus.plugin, () -> new AutoFixGui(owner).open());
+        ServerTasks.next(owner, () -> new AutoFixGui(owner).open());
     }
 
     private ItemStack guiItem(String key) {
         String path = "items." + key;
+        List<String> lore = new ArrayList<>();
+        for (String line : config.getStringList(path + ".lore"))
+            lore.add(optionText(line));
         return ItemUtil.getItem(config.getString(path + ".type"),
                 config.getString(path + ".value"),
                 (short) config.getInt(path + ".data"),
                 config.getInt(path + ".customModelData"),
-                config.getString(path + ".name"),
-                config.getStringList(path + ".lore"));
+                optionText(config.getString(path + ".name")),
+                lore);
+    }
+
+    // Fills the option placeholders used by the toggle buttons, harmless for the other items.
+    private String optionText(String text) {
+        if (text == null)
+            return null;
+        return text.replace("%enchantMode%", enchantMode.name())
+                .replace("%matchLore%", matchLore ? "ON" : "OFF");
     }
 }

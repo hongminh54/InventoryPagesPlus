@@ -3,6 +3,7 @@
 # Item types: material / playerhead / customhead (see playerinventory.yml for details).
 #
 # Shows the old item, the replacement item and a live preview of the fixed result.
+# A nameless old item makes a vanilla rule (material based, see config.yml "autofix.allow-vanilla-rules").
 # Confirm saves the rule and returns to the list; closing without confirming keeps the rule unchanged.
 title: '&#00ff8cItem Fix'
 size: 27
@@ -13,7 +14,10 @@ new-slot: 16
 preview-slot: 13
 confirm-slot: 25
 delete-slot: 26
-decor-slots: [3, 4, 5, 12, 14, 21, 22, 23]
+# Toggle buttons: click cycles the enchant mode / flips the lore matching requirement.
+enchant-mode-slot: 21
+match-lore-slot: 22
+decor-slots: [3, 4, 5, 12, 14, 23]
 separator-slots: [0, 1, 2, 6, 7, 8, 9, 11, 15, 17, 18, 19, 20, 24]
 
 # Extra lore appended to the preview item.
@@ -38,6 +42,27 @@ items:
     name: '&#fc3103Delete rule'
     lore:
       - '&7Delete this rule and return to the list.'
+  enchantMode:
+    type: material
+    value: ENCHANTED_BOOK
+    data: 0
+    customModelData: 0
+    name: '&#00b7ffEnchant mode: &f%enchantMode%'
+    lore:
+      - '&7Click to cycle the mode.'
+      - '&fPLAYER_WINS &7- the player keeps its levels.'
+      - '&fTEMPLATE_WINS &7- the template levels win.'
+      - '&fKEEP_HIGHER &7- the higher level wins.'
+  matchLore:
+    type: material
+    value: BOOK
+    data: 0
+    customModelData: 0
+    name: '&#00b7ffMatch lore: &f%matchLore%'
+    lore:
+      - '&7When ON, only items whose lore matches'
+      - '&7the old item lore are fixed by this rule.'
+      - '&7Click to toggle.'
   decor:
     type: material
     value: BLUE_STAINED_GLASS_PANE

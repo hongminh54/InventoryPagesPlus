@@ -19,7 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 
 public class PlayerInventory implements PlayerInventoryDatabase {
-    private final Player player;
+    private Player player;
     private final ItemStack prevItem;
     private final ItemStack nextItem;
     private final ItemStack noPageItem;
@@ -63,6 +63,39 @@ public class PlayerInventory implements PlayerInventoryDatabase {
         // This runs after setItems because that call replaces the whole page map.
         if (!pageExists(0))
             createPage(0);
+    }
+
+    void attach(Player owner) {
+        if (player != null || !owner.getUniqueId().toString().equals(playerUUID))
+            throw new IllegalStateException("Cannot attach inventory to this player");
+        player = owner;
+        permissionMaxPage = PageLimitManager.getPermissionMaxPage(owner);
+    }
+
+    void loadMaxPage(int number) {
+        maxPage = Math.max(0, number);
+    }
+
+    public PlayerInventory detachedCopy() {
+        PlayerInventory copy = new PlayerInventory(null, playerName, playerUUID, maxPage, null, null,
+                prevItem, prevItemPos, nextItem, nextItemPos, noPageItem);
+        copy.currentPage = currentPage;
+        copy.permissionMaxPage = permissionMaxPage;
+        copy.items.clear();
+        items.forEach((page, contents) -> copy.items.put(page, cloneItems(contents)));
+        copy.creativeItems = cloneItems(creativeItems);
+        copy.hasUsedCreative = hasUsedCreative;
+        copy.protectionPinHash = protectionPinHash;
+        copy.protectionAttempts = protectionAttempts;
+        copy.protectionBanUntil = protectionBanUntil;
+        return copy;
+    }
+
+    private static ArrayList<ItemStack> cloneItems(List<ItemStack> items) {
+        ArrayList<ItemStack> copy = new ArrayList<>(items.size());
+        for (ItemStack item : items)
+            copy.add(item == null ? null : item.clone());
+        return copy;
     }
 
     @Override

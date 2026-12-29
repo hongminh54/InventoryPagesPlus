@@ -19,8 +19,6 @@ import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.scheduler.BukkitRunnable;
-import org.bukkit.scheduler.BukkitTask;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -30,7 +28,7 @@ public class InventorySeeMain extends InventorySee {
 
     public static ItemStack borderItem, offlinePlayerItem, nextItem, prevItem, noPageItem, otherItemsInventoryItem, infoItem, closeItem;
     public static int nextItemSlot, prevItemSlot, otherItemsInventoryItemSlot, infoItemSlot, closeItemSlot;
-    private BukkitTask bukkitRunnable;
+
 
     public InventorySeeMain(Player owner, String targetName, String targetUUID, int page) {
         super(owner);
@@ -109,30 +107,6 @@ public class InventorySeeMain extends InventorySee {
     }
 
     @Override
-    public void open() {
-        if (super.inventory == null || !getInventory().getViewers().contains(getOwner())) {
-            super.open();
-            addTargetItems();
-        } else {
-            addTargetItems();
-            getOwner().updateInventory();
-        }
-
-        if (bukkitRunnable == null) {
-            bukkitRunnable = new BukkitRunnable() {
-                @Override
-                public void run() {
-                    if (getInventory().getViewers().isEmpty() || !getOwner().getOpenInventory().getTopInventory().equals(getInventory())) {
-                        cancel();
-                        return;
-                    }
-                    open();
-                }
-            }.runTaskTimerAsynchronously(InventoryPagesPlus.nms.getPlugin(), 20, 20);
-        }
-    }
-
-    @Override
     public String getMenuTitle() {
         return InventoryPagesPlus.nms.addColor(InvseeInventoryFile.get().getString("title").replace("%player%", getTargetInventoryDatabase().getPlayerName()));
     }
@@ -163,7 +137,6 @@ public class InventorySeeMain extends InventorySee {
                 if (PageJumpManager.isShiftClick(event) && PageJumpManager.begin(getOwner(),
                         getTargetInventoryDatabase().getEffectiveMaxPage(), page -> {
                             setPage(page);
-                            setMenuItems();
                             open();
                         }))
                     return;
@@ -171,7 +144,6 @@ public class InventorySeeMain extends InventorySee {
                     addPage(1);
                 else
                     removePage(1);
-                setMenuItems();
                 open();
                 return;
             }
@@ -186,6 +158,11 @@ public class InventorySeeMain extends InventorySee {
     }
 
     @Override
+    protected boolean showsEditableSlot(int slot) {
+        return slot >= 0 && slot < 36 && slot != getTargetInventoryDatabase().getPrevItemPos() && slot != getTargetInventoryDatabase().getNextItemPos();
+    }
+
+    @Override
     protected boolean isEditableSlot(Player target, int viewSlot) {
         if (viewSlot >= 27 && viewSlot < 36)
             return true;
@@ -195,7 +172,7 @@ public class InventorySeeMain extends InventorySee {
         // so only the hotbar row stays editable for them.
         if (Settings.INVENTORY_SETTINGS_USE_CREATIVE_INVENTORY && target.getGameMode() == GameMode.CREATIVE)
             return false;
-        PlayerInventoryDatabase database = getTargetInventoryDatabase();
+        PlayerInventoryDatabase database = liveData();
         return viewSlot != database.getPrevItemPos() && viewSlot != database.getNextItemPos();
     }
 
@@ -203,26 +180,26 @@ public class InventorySeeMain extends InventorySee {
     protected ItemStack getTargetSlotItem(Player target, int viewSlot) {
         if (viewSlot >= 27)
             return target.getInventory().getItem(viewSlot - 27);
-        if (getPage() == getTargetInventoryDatabase().getCurrentPage())
+        if (getPage() == liveData().getCurrentPage())
             return target.getInventory().getItem(viewSlot + 9);
-        return getTargetInventoryDatabase().getItems(getPage()).get(pageIndex(viewSlot));
+        return liveData().getItems(getPage()).get(pageIndex(viewSlot));
     }
 
     @Override
     protected void setTargetSlotItem(Player target, int viewSlot, ItemStack item) {
         if (viewSlot >= 27) {
             target.getInventory().setItem(viewSlot - 27, item);
-        } else if (getPage() == getTargetInventoryDatabase().getCurrentPage()) {
+        } else if (getPage() == liveData().getCurrentPage()) {
             // saveCurrentPage mirrors the live inventory into the database every second.
             target.getInventory().setItem(viewSlot + 9, item);
         } else {
-            getTargetInventoryDatabase().getItems(getPage()).set(pageIndex(viewSlot), item);
+            liveData().getItems(getPage()).set(pageIndex(viewSlot), item);
         }
     }
 
     // Page lists drop the two navigation buttons, so every GUI slot after them shifts left.
     private int pageIndex(int viewSlot) {
-        PlayerInventoryDatabase database = getTargetInventoryDatabase();
+        PlayerInventoryDatabase database = liveData();
         return viewSlot - (viewSlot > database.getPrevItemPos() ? 1 : 0) - (viewSlot > database.getNextItemPos() ? 1 : 0);
     }
 
@@ -281,8 +258,9 @@ public class InventorySeeMain extends InventorySee {
         return usedSlot;
     }
 
-    private void addTargetItems() {
-        InventoryPagesPlus.getDatabaseManager().saveCurrentPage(UUID.fromString(getTargetInventoryDatabase().getPlayerUUID()));
+    @Override
+    protected void addTargetItems() {
+
         // get items from page
         boolean foundPrevItem = false;
         boolean foundNextItem = false;
@@ -302,9 +280,9 @@ public class InventorySeeMain extends InventorySee {
         }
 
         // hotbar
-        if (Bukkit.getPlayer(UUID.fromString(getTargetUUID())) != null) {
+        if (online) {
             for (int slot = 0; slot < 9; slot++) {
-                inventory.setItem(27 + slot, Bukkit.getPlayer(UUID.fromString(getTargetUUID())).getInventory().getItem(slot));
+                inventory.setItem(27 + slot, hotbar[slot]);
             }
             inventory.setItem(otherItemsInventoryItemSlot, addPlaceholders(otherItemsInventoryItem));
         } else {

@@ -20,6 +20,11 @@ public interface InventoryPagesPlusDataManager {
 
     HashMap<String, String> getTempPlayerUUID();
 
+    default String getCachedPlayerUUID(String name) {
+        var names = getTempPlayerUUID();
+        synchronized (names) { return names.get(name); }
+    }
+
     void updateAndSaveAllInventoriesToDatabase();
 
     void clearAndRemoveCrashedPlayer(String playerName);

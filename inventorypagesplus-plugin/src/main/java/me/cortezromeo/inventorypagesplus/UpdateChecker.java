@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import me.cortezromeo.inventorypagesplus.manager.DebugManager;
 import me.cortezromeo.inventorypagesplus.util.MessageUtil;
 import org.bukkit.Bukkit;
@@ -25,7 +26,7 @@ public class UpdateChecker {
             return;
         String currentVersion = InventoryPagesPlus.plugin.getDescription().getVersion();
 
-        Bukkit.getScheduler().runTaskAsynchronously(InventoryPagesPlus.plugin, () -> {
+        ServerTasks.async(() -> {
             try {
                 String latest = fetchLatestTag(API);
                 if (latest == null || compare(currentVersion, latest) >= 0) {

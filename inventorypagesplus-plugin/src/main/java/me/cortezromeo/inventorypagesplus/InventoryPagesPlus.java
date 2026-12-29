@@ -1,5 +1,6 @@
 package me.cortezromeo.inventorypagesplus;
 
+import me.cortezromeo.inventorypagesplus.support.ServerTasks;
 import com.tchristofferson.configupdater.ConfigUpdater;
 import me.cortezromeo.inventorypagesplus.command.*;
 import me.cortezromeo.inventorypagesplus.enums.DatabaseType;
@@ -64,7 +65,13 @@ public class InventoryPagesPlus extends JavaPlugin {
         initLanguages();
         AutoFixDataFile.setup();
         AutoFixManager.reloadRules();
-        initDatabase();
+        try {
+            initDatabase();
+        } catch (RuntimeException failure) {
+            getLogger().log(java.util.logging.Level.SEVERE, "Cannot initialize " + Settings.DATABASE_TYPE + " storage", failure);
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
         initInventories();
         initCommands();
         initListeners();
@@ -94,7 +101,7 @@ public class InventoryPagesPlus extends JavaPlugin {
 
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
             try {
-                getDatabaseManager().loadPlayerInventory(player.getName());
+                ServerTasks.dispatch(player, () -> getDatabaseManager().loadPlayerInventory(player.getName()), () -> {});
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -108,19 +115,8 @@ public class InventoryPagesPlus extends JavaPlugin {
     }
 
     public void initDatabase() {
-        try {
-            databaseType = DatabaseType.valueOf(Settings.DATABASE_TYPE.toUpperCase());
-            PlayerInventoryDataStorage.init(databaseType);
-        } catch (IllegalArgumentException exception) {
-            MessageUtil.log("&c--------------------------------------");
-            MessageUtil.log("    &4ERROR");
-            MessageUtil.log("&eDatabase type &c&l" + Settings.DATABASE_TYPE + "&e does not exist!");
-            MessageUtil.log("&ePlease check it again in config.yml.");
-            MessageUtil.log("&eDatabase will automatically use &b&lH2 &eto load.");
-            MessageUtil.log("&c--------------------------------------");
-            PlayerInventoryDataStorage.init(DatabaseType.H2);
-            Settings.DATABASE_TYPE = "H2";
-        }
+        databaseType = DatabaseType.valueOf(Settings.DATABASE_TYPE.toUpperCase(java.util.Locale.ROOT));
+        PlayerInventoryDataStorage.init(databaseType);
     }
 
     public void initFiles() {
@@ -333,6 +329,7 @@ public class InventoryPagesPlus extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        AutoSaveManager.stopAutoSave();
         if (historyManager != null)
             historyManager.shutdown();
         for (Player player : Bukkit.getServer().getOnlinePlayers()) {
@@ -341,7 +338,7 @@ public class InventoryPagesPlus extends JavaPlugin {
                 PlayerInventoryDatabase data = getDatabaseManager().getPlayerInventoryDatabase(player.getUniqueId());
                 boolean wasLocked = data.isProtectionLocked();
                 // update inventories to hashmap and save to file
-                getDatabaseManager().savePlayerInventory(player.getName());
+                if (!PlayerInventoryDataStorage.persistBeforeClear(data)) continue;
                 // Clear the displayed page so its items are not duplicated from playerdata after a restart.
                 if (!wasLocked)
                     data.clearDisplayedPage();
@@ -357,7 +354,7 @@ public class InventoryPagesPlus extends JavaPlugin {
         MessageUtil.log("&4                  |_|          |___/              |_|");
         MessageUtil.log("");
         MessageUtil.log("&fVersion: &b" + getDescription().getVersion());
-        MessageUtil.log("&fAuthor: Cortez_Romeo");
+        MessageUtil.log("&fAuthor: Cortez_Romeo, hongminh54");
         MessageUtil.log("");
         MessageUtil.log("&ePlugin is disabled successfully.");
         MessageUtil.log("");
