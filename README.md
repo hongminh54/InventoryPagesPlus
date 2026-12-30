@@ -58,6 +58,6 @@ Use [GitHub Issues](https://github.com/hongminh54/InventoryPagesPlus/issues) to 
 
 ## Credits and license
 
-Originally created by **Cortez_Romeo** and maintained by **hongminh54**. Released under the [MIT License](LICENSE).
+Originally created by [**CortezRomeo**](https://github.com/CortezRomeo/InventoryPagesPlus) and maintained by **hongminh54**. Released under the [MIT License](LICENSE).
 
 Thanks to [JetBrains](https://www.jetbrains.com/opensource/) for supporting the project through its open source licensing program.
